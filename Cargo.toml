@@ -1,0 +1,18 @@
+[package]
+name = "algo"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+
+[dev-dependencies]
+criterion = "0.7"
+rand = "0.9"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+debug = 1
+
+[profile.bench]
+inherits = "release"
