@@ -94,3 +94,7 @@ harness = false
 name = "edit"
 harness = false
 
+
+[[example]]
+name = "theory_sim"
+path = "examples/theory_sim.rs"
