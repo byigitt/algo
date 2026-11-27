@@ -11,3 +11,4 @@ pub mod interp;
 pub mod sort;
 pub mod codec;
 pub mod topk;
+pub mod stable;

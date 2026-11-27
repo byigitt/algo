@@ -21,6 +21,8 @@ running concurrently (≈ ±10–15 % noise); ratios are against a baseline meas
 | `codec` | sum of a sorted compressed list, n=1e7 | `svb` + prefix sum to `Vec` 0.34–0.53 ns/int | fused delta decode → consumer, 0.18–0.28 | 1.6–2.4× | 40 MB temporary → 0 B |
 | `sort` | u32 uniform 1e7, in place (< 200 KiB extra) | `sort_unstable` 20.8 ns/el | sample-guided MSD radix + 4096-key finishing buffer, 4.0 | 5.2× | no O(n) buffer |
 | `sort` | u64 uniform 1e7, O(n) buffer allowed | voracious 7.3 ns/el, radsort 9.6 | diverting LSD on `key − min`, varying bits only, 3.4 | 2.2× vs voracious | n keys + < 96 KiB |
+| `stable` | stable sort u64 1e7 random, zero scratch | glidesort with empty buffer 65.1 ns/el (std 15.8 but allocates 40 MB) | block merge with an internal buffer of 2√n distinct keys, 27.5 | 2.4× vs glidesort; 0.57× std | 0 heap bytes |
+| `stable` | 1e7 reversed with ties | std / glidesort ≈ 10 ns/el | tie-aware run detection, 1.3 | 7.7× | 0 heap bytes |
 | `topk` | 100 smallest of 1e7 u32, O(k) memory | best of `BinaryHeap` / itertools 2550 µs | NEON block-min skip + compaction into 4k buffer, 506 µs | 5.0× (17× vs copy + select) | 4·(4k+128) B, input untouched |
 | `topk` | 1e5 smallest of descending 1e7 | itertools 22.6 ms | + sampled warm-start threshold, 1.0 ms | 22× | idem |
 | `dp` | subset-sum reachability, n=200, C=1e7 | u64 shift-OR bitset 6.25 ms | live prefix + saturated-block skip, 81.5 µs | 77× (636× vs byte DP) | 8× smaller than byte DP |

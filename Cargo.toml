@@ -16,6 +16,9 @@ svb = { version = "0.3.1", features = ["simd-auto"] }
 bitpacking = "0.9.3"
 itertools = "0.14"
 glidesort = "0.1.2"
+lru = "0.19.2"
+quick_cache = "0.7.0"
+sieve-cache = { version = "1.2.0", default-features = false }
 
 [profile.release]
 codegen-units = 1
@@ -67,5 +70,9 @@ harness = false
 
 [[bench]]
 name = "topk"
+harness = false
+
+[[bench]]
+name = "stable"
 harness = false
 
