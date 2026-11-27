@@ -52,6 +52,20 @@ Notable findings:
 - For k smallest, descending input is the hard case, not ascending; a sampled warm-start
   threshold turns it from 11–15 ms into 0.6–1.0 ms at 1e7.
 
+## Asymptotic track
+
+Everything above is constant-factor engineering. This track implements bound-level
+improvements from the literature and checks the bound with exact cost counts over geometric
+sweeps ([`docs/asymptotic/`](docs/asymptotic/)); survey and rejections in
+[`docs/RESEARCH.md`](docs/RESEARCH.md).
+
+| Slice | Classical → improved bound | Count-level result | Wall-time verdict |
+|---|---|---|---|
+| `lcedit` | O(n²/w) Myers → O(n + k²) Landau–Vishkin | exactly (d+1)² LCE calls; slope in n 1.0 vs 2.01 | 8-byte-compare LCE wins 2–210× below d ≈ n/46; the suffix-array LCE of the theorem never wins up to 1e7 |
+| `predict` search | O(log n) → O(1 + log(1+η)) | 2.03·log₂(1+η) + 2.6 comparisons, flat in n | 8–11× `partition_point` at 2^26; ties `interp` |
+| `predict` sort | O(n log n) → O(Σ log(2+η_i)) | 5.96 vs 10–24 comparisons/key | radix sort wins on integers at every size |
+| theory | Bai–Coester §5: time-optimal sorting with predictions | Tower-Hoover: expected O(Σ log(min(ηˡ,ηʳ)+2)) time, proof reviewed (no fatal gap) | the bound already follows from van der Hoog–Rotenberg–Rutschmann 2026 + Bădoiu et al. 2007 by a short reduction; Tower-Hoover is a simpler direct algorithm, not a new bound |
+
 ## Running
 
 ```sh
