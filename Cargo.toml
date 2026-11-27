@@ -16,3 +16,19 @@ debug = 1
 
 [profile.bench]
 inherits = "release"
+
+[[bench]]
+name = "search"
+harness = false
+
+[[bench]]
+name = "scan"
+harness = false
+
+[[bench]]
+name = "dp"
+harness = false
+
+[[bench]]
+name = "graph"
+harness = false
