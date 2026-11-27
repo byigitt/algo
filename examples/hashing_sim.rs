@@ -17,10 +17,17 @@
 //!   classic  classic 3-bit QF without offsets: walk back from q to the nearest slot that is
 //!            empty or holds an unshifted item (element or tomb), then walk forward to the run
 //!            of q. Graveyard tombs do not help this walk (the Quaye–Taylor design).
-//!   anch(c)  anchored tombstones: each tomb stores its displacement d = pos - q in its
-//!            remainder field when d <= c (c = 2^r - 2). Scan outward from q in both
-//!            directions to the first anchor (empty, unshifted, or tomb with stored d), then
-//!            navigate to run q: cost = 2*dist + |q - q_anchor| + |anchor - target|.
+//!   anchD(b) anchored tombstones: each tomb stores its displacement d = pos - q in b bits of
+//!            its remainder field (the other remainder bit is the run-start flag), valid when
+//!            d <= 2^b - 2. Proven algorithm (doc §5): scan *forward* from q to the first
+//!            accepted anchor a, i.e. an empty slot, an unshifted item, or a tomb with stored
+//!            d and quotient a - d >= q; then navigate back to run q:
+//!            cost = (a - q) + (q_a - q) + (a - target) + 1.
+//!   sync8    Bender et al. VLDB'12 synchronizers, one 8-bit offset per l = x buckets:
+//!            start at bucket b = floor(q/l)*l (stepping back while the offset overflows),
+//!            cost = (q - b) + |target(q) - target(b)| + steps*l + 1.
+//!   dfree2   (forward distance from q to the next empty slot)^2 / x^4, mean: checks the
+//!            second-moment bound E[D^2] = O(x^4) used by the overflow fallback.
 //!
 //! Run: `cargo run --release --example hashing_sim`
 
@@ -170,36 +177,53 @@ impl Table {
     }
 
     fn anchored(&self, q: usize, t: usize, cap: usize) -> usize {
-        let ok = |a: usize| {
-            let v = self.s[a];
-            if v == E || quot(v) == a {
-                return Some(a);
-            }
-            if is_tomb(v) && a - quot(v) <= cap {
-                return Some(quot(v));
-            }
-            None
-        };
-        let mut d = 0;
+        let mut a = q;
         loop {
-            for a in [q.checked_sub(d), Some(q + d)].into_iter().flatten() {
-                if a < self.s.len() {
-                    if let Some(qa) = ok(a) {
-                        return 2 * d + 1 + q.abs_diff(qa) + a.abs_diff(t);
-                    }
-                }
+            let v = self.s[a];
+            let qa = if v == E || quot(v) == a {
+                Some(a)
+            } else if is_tomb(v) && a - quot(v) <= cap && quot(v) >= q {
+                Some(quot(v))
+            } else {
+                None
+            };
+            if let Some(qa) = qa {
+                return (a - q) + (qa - q) + (a - t) + 1;
             }
-            d += 1;
+            a += 1;
         }
+    }
+
+    fn sync(&self, q: usize, t: usize, ell: usize, cap: usize) -> usize {
+        let mut b = q / ell * ell;
+        let mut steps = 0;
+        loop {
+            let tb = self.target(b);
+            if tb - b <= cap || b == 0 {
+                return (q - b) + t.abs_diff(tb) + steps * ell + 1;
+            }
+            b -= ell;
+            steps += 1;
+        }
+    }
+
+    fn dfree(&self, q: usize) -> usize {
+        let mut a = q;
+        while self.s[a] != E {
+            a += 1;
+        }
+        a - q
     }
 }
 
-const COLS: [&str; 6] = ["ins", "qry", "classic", "anch8", "anch12", "anchInf"];
+const COLS: [&str; 8] = [
+    "ins", "qry", "classic", "anchD8", "anchD12", "anchInf", "sync8", "dfree2",
+];
 const CAPS: [usize; 3] = [(1 << 8) - 2, (1 << 12) - 2, usize::MAX];
 
 #[derive(Default)]
 struct Acc {
-    sum: [f64; 6],
+    sum: [f64; 8],
     ni: f64,
     nq: f64,
     true_load: f64,
@@ -242,6 +266,9 @@ fn run(n: usize, x: usize, pol: Policy, seed: u64) -> Acc {
                 for (k, &cap) in CAPS.iter().enumerate() {
                     acc.sum[3 + k] += t.anchored(q, tg, cap) as f64;
                 }
+                acc.sum[6] += t.sync(q, tg, x, 254) as f64;
+                let d = t.dfree(q) as f64 / (x * x) as f64;
+                acc.sum[7] += d * d;
                 acc.nq += 1.0;
             }
         }
@@ -274,7 +301,7 @@ fn main() {
         (Policy::BackShift, "C backshift"),
     ];
     println!("n = {n}, hovering at load 1-1/x, 3 measured windows of n/(4x) ops");
-    println!("anchR = anchored tombs storing displacement in an R-bit remainder (cap 2^R-2)");
+    println!("anchDb = anchored tombs, b displacement bits (cap 2^b-2); sync8 = l=x, c=8");
     println!("tdisp = tomb displacement (pos - quotient) / x: mean, p99, frac > 254");
     for (pol, name) in pols {
         println!("\n{name}");
@@ -286,12 +313,12 @@ fn main() {
         let mut rows = Vec::new();
         for &x in &xs {
             let mut a = run(n, x, pol, 0x5EED ^ (x as u64 * 7919));
-            let r: Vec<f64> = (0..6)
+            let r: Vec<f64> = (0..COLS.len())
                 .map(|k| a.sum[k] / if k == 0 { a.ni } else { a.nq })
                 .collect();
             print!("{x:>4}");
             for v in &r {
-                print!(" {v:>9.1}");
+                print!(" {v:>9.2}");
             }
             print!(" {:>9.4}", a.true_load / a.nl);
             if a.tdisp.is_empty() {
