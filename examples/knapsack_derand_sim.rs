@@ -131,8 +131,10 @@ fn weight_order(inst: &Inst) -> Vec<usize> {
 
 /// Chan-style canonical family on `items`: weight classes (2^{a-1}, 2^a], value-dyadic
 /// intervals inside each class, and for every interval I, cardinality 1 <= i <= b and
-/// exact weight y, one max-profit i-subset of the items of I with weight y.
-fn canonical_family(inst: &Inst, items: &[usize], b: usize) -> Vec<Vec<usize>> {
+/// exact weight y, one max-profit i-subset of the items of I with weight y. For a single
+/// weight value, also the aligned dyadic blocks of size <= b of the profit-rank order
+/// (O(n_c) sets of total size O(n_c log b); doc Lemma 3).
+fn canonical_family(inst: &Inst, items: &[usize], b: usize, ranks: bool) -> Vec<Vec<usize>> {
     let mut fam: Vec<Vec<usize>> = Vec::new();
     let wmax = items.iter().map(|&i| inst.w[i]).max().unwrap_or(1);
     let mut a = 0u32;
@@ -174,6 +176,16 @@ fn canonical_family(inst: &Inst, items: &[usize], b: usize) -> Vec<Vec<usize>> {
                 let m = (l + r) / 2;
                 stack.push((l, m));
                 stack.push((m + 1, r));
+            } else if ranks {
+                let mut ranked = mem.clone();
+                ranked.sort_by_key(|&i| (std::cmp::Reverse(inst.p[i]), i));
+                let mut s = 1;
+                while s <= b {
+                    for blk in ranked.chunks(s) {
+                        fam.push(blk.to_vec());
+                    }
+                    s *= 2;
+                }
             }
         }
         a += 1;
@@ -239,7 +251,7 @@ fn split_chan(inst: &Inst, q: u32, b: usize) -> Vec<usize> {
             }
             return;
         }
-        let fam = canonical_family(inst, &items, b);
+        let fam = canonical_family(inst, &items, b, true);
         let side = color(inst, &items, &fam);
         let (l, r): (Vec<usize>, Vec<usize>) = items.iter().partition(|&&i| side[i]);
         rec(inst, l, depth + 1, q, b, label << 1, leaf);
@@ -496,17 +508,29 @@ fn maxconv(x: &Prof, y: &Prof, cost: &mut Cost) -> Prof {
 }
 
 /// Windowed BDP tree with weight-only windows. `c = None` => full windows [0, 2m].
-fn windowed(inst: &Inst, leaf: &[usize], q: u32, t: usize, c: Option<f64>, exact: &[i64]) -> (bool, Cost) {
+/// `extra` = root deviation allowance (the reduction's +-7 w' capacity range), halved per
+/// level; the answer is checked on [t - check, t + check].
+fn windowed(
+    inst: &Inst,
+    leaf: &[usize],
+    q: u32,
+    t: usize,
+    c: Option<f64>,
+    extra: f64,
+    check: usize,
+    exact: &[i64],
+) -> (bool, Cost) {
     let wmax = inst.wmax();
     let rho = inst.rho_max();
     let win = |l: u32| -> (usize, usize, i64) {
         let m = t as f64 / (1u64 << l) as f64;
+        let e = extra / (1u64 << l) as f64;
         let (a, b) = match c {
             Some(c) => {
-                let d = c * (m * wmax as f64).sqrt() + wmax as f64;
+                let d = c * (m * wmax as f64).sqrt() + wmax as f64 + e;
                 ((m - d).max(0.0) as usize, (m + d).ceil() as usize)
             }
-            None => (0, (2.0 * m).ceil() as usize + wmax),
+            None => (0, (2.0 * m + e).ceil() as usize + wmax),
         };
         let mcap = (rho * ((b - a) as f64 + wmax as f64)).ceil() as i64;
         (a, b, mcap)
@@ -526,8 +550,8 @@ fn windowed(inst: &Inst, leaf: &[usize], q: u32, t: usize, c: Option<f64>, exact
         level = level.chunks(2).map(|pr| clip(maxconv(&pr[0], &pr[1], &mut cost), a, b, m)).collect();
     }
     let root = &level[0];
-    let d = ((t * wmax) as f64).sqrt() as usize;
-    let ok = (t - d..=t + d).all(|k| k >= root.lo && k < root.lo + root.v.len() && root.v[k - root.lo] == exact[k]);
+    let ok = (t.saturating_sub(check)..=t + check)
+        .all(|k| k >= root.lo && k < root.lo + root.v.len() && root.v[k - root.lo] == exact[k]);
     (ok, cost)
 }
 
@@ -541,7 +565,9 @@ fn e1_e4(rng: &mut Rng) {
         let mut worst: f64 = 0.0;
         for _ in 0..200_000 {
             let k = rng.below(tot);
-            let d = 1 + rng.below((tot - k).min(4 * wmax));
+            // half the samples use the full range of d, half the short range d <= 4 wmax
+            let span = if rng.below(2) == 0 { tot - k } else { (tot - k).min(4 * wmax) };
+            let d = 1 + rng.below(span);
             worst = worst.max((f[k + d] - f[k]) as f64 / (rho * (d + wmax) as f64));
         }
         println!("    n={n} wmax={wmax}: {worst:.3}");
@@ -570,6 +596,7 @@ fn e1_e4(rng: &mut Rng) {
         let kappa = t as f64 / wmax as f64;
         let q = ((kappa / 4.0).log2().floor() as u32).max(1);
         let exact = bellman(&inst, &(0..n).collect::<Vec<_>>(), 2 * t);
+        let check = ((t * wmax) as f64).sqrt() as usize;
         println!(
             "  n={n} wmax={wmax} t={t} kappa={kappa:.0} q={q} pmax={} rho_max/rho_min={:.2}{}",
             inst.pmax(),
@@ -579,13 +606,13 @@ fn e1_e4(rng: &mut Rng) {
         let run = |name: &str, leaf: &[usize]| {
             let mut cstar = None;
             for &c in &grid {
-                let (ok, cost) = windowed(&inst, leaf, q, t, Some(c), &exact);
+                let (ok, cost) = windowed(&inst, leaf, q, t, Some(c), 0.0, check, &exact);
                 if ok {
                     cstar = Some((c, cost.lsqrtm));
                     break;
                 }
             }
-            let (okf, full) = windowed(&inst, leaf, q, t, None, &exact);
+            let (okf, full) = windowed(&inst, leaf, q, t, None, 0.0, check, &exact);
             match cstar {
                 Some((c, cost)) => println!(
                     "    {name:<14} c* = {c:<5} cost {cost:>10.3e}   full {:>10.3e} (ok={okf})  ratio {:.1}",
@@ -677,11 +704,147 @@ fn e5(rng: &mut Rng) {
         println!("{line}");
         let items: Vec<usize> = (0..n).collect();
         for b in 1..=3 {
-            let fam = canonical_family(&inst, &items, b);
+            let fam = canonical_family(&inst, &items, b, true);
+            let cells = canonical_family(&inst, &items, b, false).len();
             let side = color(&inst, &items, &fam);
             let size: usize = fam.iter().map(|s| s.len()).sum();
-            println!("    chan b={b}: {:.2}   |C| = {:>7}  total size {:>8}  (b^2 * wmax = {})", imb(&|i| side[i]), fam.len(), size, b * b * wmax);
+            println!(
+                "    chan b={b}: {:.2}   |C| = {:>5} ((I,i,y) cells {:>5}, b^2*wmax = {:>4}; rest = rank blocks)  total size {:>6}",
+                imb(&|i| side[i]),
+                fam.len(),
+                cells,
+                b * b * wmax,
+                size
+            );
         }
+    }
+}
+
+/// Bellman with a take-table; returns (profile, one optimal set for capacity `cap`).
+fn bellman_opt(inst: &Inst, items: &[usize], cap: usize) -> (Vec<i64>, Vec<usize>) {
+    let mut f = vec![0i64; cap + 1];
+    let mut take = vec![vec![false; cap + 1]; items.len()];
+    for (j, &i) in items.iter().enumerate() {
+        let wi = inst.w[i];
+        for k in (wi..=cap).rev() {
+            let c = f[k - wi] + inst.p[i];
+            if c > f[k] {
+                f[k] = c;
+                take[j][k] = true;
+            }
+        }
+    }
+    let (mut r, mut z) = (cap, Vec::new());
+    for j in (0..items.len()).rev() {
+        if take[j][r] {
+            z.push(items[j]);
+            r -= inst.w[items[j]];
+        }
+    }
+    (f, z)
+}
+
+/// Doc §3 / Lemma 0: with rho = ratio of the greedy break item and w' = max weight over
+/// G ∪ M, (a) no optimum contains a bad item heavier than 2w', (b) |w(Z∩M) - w(P∩M)| < 7 w',
+/// (c) the medium-only windowed tree with root allowance 7w' + w* is exact on t' ± 7w'.
+/// Every instance also contains one bad item of weight ~t/2 (BDP's original-w_max window
+/// would then be ±11 * t/2).
+fn e6(rng: &mut Rng) {
+    println!("\nE6  reduction window: rho = break-item ratio, w' = max weight over G∪M, w* = max weight over M");
+    println!("    trial  w*   w'  t'     dev  dev/w*  dev/w'  heavy-bad-in-opt  tree(t'±7w') least c");
+    let s = 50.0;
+    for trial in 0..10 {
+        let (mut w, mut p) = (Vec::new(), Vec::new());
+        let mut push = |wi: usize, r: f64| {
+            w.push(wi);
+            p.push(((r * wi as f64 * s).round() as i64).max(1));
+        };
+        for _ in 0..600 {
+            push(1 + rng.below(8), 1.0 + rng.f64()); // medium
+        }
+        for _ in 0..20 {
+            push(20 + rng.below(100), 4.5 + 1.5 * rng.f64()); // heavy good
+        }
+        for _ in 0..30 {
+            push(1 + rng.below(8), 4.5 + 1.5 * rng.f64()); // light good
+            push(1 + rng.below(8), 0.05 + 0.4 * rng.f64()); // light bad
+        }
+        for _ in 0..8 {
+            push(20 + rng.below(400), 0.05 + 0.4 * rng.f64()); // heavy bad
+        }
+        let tot: usize = w.iter().sum();
+        let t = tot * (3 + rng.below(5)) / 10;
+        w.push(t / 2); // the reviewer's case: a bad item of weight t/2
+        p.push(((0.01 * (t / 2) as f64 * s).round() as i64).max(1));
+        let inst = Inst { w, p };
+        let n = inst.n();
+        let ord = ratio_order(&inst);
+        let (mut acc, mut brk) = (0usize, None);
+        for &i in &ord {
+            if acc + inst.w[i] > t {
+                brk = Some(i);
+                break;
+            }
+            acc += inst.w[i];
+        }
+        let Some(brk) = brk else { continue };
+        let rho = inst.p[brk] as f64 / inst.w[brk] as f64;
+        let ratio = |i: usize| inst.p[i] as f64 / inst.w[i] as f64;
+        let in_p: Vec<bool> = {
+            let mut v = vec![false; n];
+            for &i in ord.iter().take_while(|&&i| i != brk) {
+                v[i] = true;
+            }
+            v
+        };
+        let is_m = |i: usize| ratio(i) >= rho / 2.0 && ratio(i) <= 2.0 * rho;
+        let is_b = |i: usize| ratio(i) < rho / 2.0;
+        let wprime = (0..n).filter(|&i| !is_b(i)).map(|i| inst.w[i]).max().unwrap();
+        let mid: Vec<usize> = (0..n).filter(|&i| is_m(i)).collect();
+        let wstar = mid.iter().map(|&i| inst.w[i]).max().unwrap();
+        let all: Vec<usize> = (0..n).collect();
+        let (f, z) = bellman_opt(&inst, &all, t);
+        let opt = f[t];
+        let wzm: usize = z.iter().filter(|&&i| is_m(i)).map(|&i| inst.w[i]).sum();
+        let tp: usize = mid.iter().filter(|&&i| in_p[i]).map(|&i| inst.w[i]).sum();
+        let dev = wzm.abs_diff(tp);
+        let mut viol = 0;
+        for b in (0..n).filter(|&i| is_b(i) && inst.w[i] > 2 * wprime && inst.w[i] <= t) {
+            let rest: Vec<usize> = (0..n).filter(|&i| i != b).collect();
+            let g = bellman(&inst, &rest, t - inst.w[b]);
+            if g[t - inst.w[b]] + inst.p[b] >= opt {
+                viol += 1;
+            }
+        }
+        let minst = Inst { w: mid.iter().map(|&i| inst.w[i]).collect(), p: mid.iter().map(|&i| inst.p[i]).collect() };
+        let extra = (7 * wprime + wstar) as f64;
+        let check = 7 * wprime;
+        let exact = bellman(&minst, &(0..minst.n()).collect::<Vec<_>>(), 2 * tp + 50 * wprime);
+        let q = (((tp as f64) / (4.0 * wstar as f64)).log2().floor() as u32).max(1);
+        let leaf = split_random(minst.n(), q, rng);
+        let ok = [1.0, 2.0, 3.0, 4.0, 6.0, 8.0]
+            .into_iter()
+            .find(|&c| windowed(&minst, &leaf, q, tp, Some(c), extra, check, &exact).0)
+            .map_or("none".to_string(), |c| format!("c*={c}"));
+        let in_z: Vec<bool> = {
+            let mut v = vec![false; n];
+            for &i in &z {
+                v[i] = true;
+            }
+            v
+        };
+        let is_g = |i: usize| ratio(i) > 2.0 * rho;
+        let dg_w: usize = (0..n).filter(|&i| is_g(i) && !in_z[i]).map(|i| inst.w[i]).sum();
+        let dg_p: i64 = (0..n).filter(|&i| is_g(i) && !in_z[i]).map(|i| inst.p[i]).sum();
+        let db_w: usize = (0..n).filter(|&i| is_b(i) && in_z[i]).map(|i| inst.w[i]).sum();
+        println!(
+            "    {trial:>5} {wstar:>3} {wprime:>4} {tp:>5} {dev:>6} {:>7.2} {:>7.2}  {viol:>16}  {ok:<5}  | w(dG)/w' {:.2} (<4)  w(dB)/w' {:.2} (<=2)  p(dG)/pmax {:.2} (<8)",
+            dev as f64 / wstar as f64,
+            dev as f64 / wprime as f64,
+            dg_w as f64 / wprime as f64,
+            db_w as f64 / wprime as f64,
+            dg_p as f64 / inst.pmax() as f64
+        );
     }
 }
 
@@ -691,4 +854,5 @@ fn main() {
     e3(&mut rng);
     e1_e4(&mut rng);
     e5(&mut rng);
+    e6(&mut rng);
 }
