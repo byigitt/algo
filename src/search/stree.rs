@@ -11,6 +11,12 @@
 
 use super::{AlignedU32, CACHE_LINE, LowerBound, prefetch};
 
+#[cfg(target_arch = "x86_64")]
+#[inline]
+fn avx2_rank_available() -> bool {
+    std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("popcnt")
+}
+
 /// Queries descended in lockstep by [`LowerBound::lower_bound_batch`]
 /// (measured on M4: 64 beats 32 by ~1.5x at 2^25 keys; 128 is no better).
 const BATCH: usize = 64;
@@ -90,27 +96,46 @@ impl<const B: usize> STree<B> {
             );
             vaddvq_u32(s).wrapping_neg() as usize
         }
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        // SAFETY: caller guarantees `B` readable u32s at `p`, 32 B aligned
-        // for B >= 8; AVX2 is enabled at compile time.
-        unsafe {
-            use core::arch::x86_64::*;
-            // Unsigned `<` via signed compare after flipping the sign bit.
-            let bias = _mm256_set1_epi32(i32::MIN);
-            let qv = _mm256_xor_si256(_mm256_set1_epi32(q as i32), bias);
-            let mut count = 0;
-            for c in 0..B / 8 {
-                let keys = _mm256_load_si256(p.add(8 * c).cast());
-                let lt = _mm256_cmpgt_epi32(qv, _mm256_xor_si256(keys, bias));
-                count += _mm256_movemask_ps(_mm256_castsi256_ps(lt)).count_ones();
-            }
-            count as usize
-        }
-        #[cfg(not(any(target_arch = "aarch64", all(target_arch = "x86_64", target_feature = "avx2"))))]
+        #[cfg(not(target_arch = "aarch64"))]
         // SAFETY: caller guarantees `B` readable u32s at `p`.
         unsafe {
             core::slice::from_raw_parts(p, B).iter().map(|&x| (x < q) as usize).sum()
         }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,popcnt")]
+    #[inline]
+    unsafe fn rank_avx2(p: *const u32, q: u32) -> usize {
+        use core::arch::x86_64::*;
+        let bias = _mm256_set1_epi32(i32::MIN);
+        let needle = _mm256_set1_epi32((q ^ (1 << 31)) as i32);
+        let compare = |group: usize| {
+            // SAFETY: the caller provides B aligned keys and group < B / 8.
+            let keys = unsafe { _mm256_load_si256(p.add(group * 8).cast()) };
+            _mm256_cmpgt_epi32(needle, _mm256_xor_si256(keys, bias))
+        };
+        // Packing preserves the signs. Lane order is irrelevant to popcount.
+        let low = _mm256_packs_epi32(compare(0), compare(1));
+        if B == 16 {
+            // Each matching i16 contributes two set sign bits.
+            _mm256_movemask_epi8(low).count_ones() as usize / 2
+        } else {
+            let high = _mm256_packs_epi32(compare(2), compare(3));
+            _mm256_movemask_epi8(_mm256_packs_epi16(low, high)).count_ones() as usize
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,popcnt")]
+    fn lower_bound_avx2(&self, q: u32) -> usize {
+        self.find(q, Self::rank_avx2)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,popcnt")]
+    fn batch_avx2(&self, qs: &[u32], out: &mut [usize]) {
+        self.batch(qs, out, Self::rank_avx2)
     }
 
     #[inline(always)]
@@ -121,22 +146,23 @@ impl<const B: usize> STree<B> {
     }
 }
 
-impl<const B: usize> LowerBound for STree<B> {
-    #[inline]
-    fn lower_bound(&self, q: u32) -> usize {
+impl<const B: usize> STree<B> {
+    #[inline(always)]
+    fn find(&self, q: u32, rank: unsafe fn(*const u32, u32) -> usize) -> usize {
         let d = self.data.as_ptr();
         let mut k = 0;
         for h in (1..=self.height).rev() {
             // SAFETY: internal keys of absent children are u32::MAX (never
             // < q), so `k` always names an existing node of layer h.
-            let r = unsafe { Self::rank(d.add(self.offsets[h] + k * B), q) };
+            let r = unsafe { rank(d.add(self.offsets[h] + k * B), q) };
             k = k * (B + 1) + r;
         }
         // SAFETY: `k` is an existing leaf, as above.
-        k * B + unsafe { Self::rank(d.add(k * B), q) }
+        k * B + unsafe { rank(d.add(k * B), q) }
     }
 
-    fn lower_bound_batch(&self, qs: &[u32], out: &mut [usize]) {
+    #[inline(always)]
+    fn batch(&self, qs: &[u32], out: &mut [usize], rank: unsafe fn(*const u32, u32) -> usize) {
         assert_eq!(qs.len(), out.len());
         let d = self.data.as_ptr();
         let (qc, qr) = qs.as_chunks::<BATCH>();
@@ -148,19 +174,40 @@ impl<const B: usize> LowerBound for STree<B> {
                 let below = self.offsets[h - 1];
                 for i in 0..BATCH {
                     // SAFETY: as in `lower_bound`.
-                    let r = unsafe { Self::rank(d.add(base + k[i] * B), q[i]) };
+                    let r = unsafe { rank(d.add(base + k[i] * B), q[i]) };
                     k[i] = k[i] * (B + 1) + r;
                     Self::prefetch_node(d.wrapping_add(below + k[i] * B));
                 }
             }
             for i in 0..BATCH {
                 // SAFETY: as in `lower_bound`.
-                o[i] = k[i] * B + unsafe { Self::rank(d.add(k[i] * B), q[i]) };
+                o[i] = k[i] * B + unsafe { rank(d.add(k[i] * B), q[i]) };
             }
         }
         for (o, &q) in or.iter_mut().zip(qr) {
-            *o = self.lower_bound(q);
+            *o = self.find(q, rank);
         }
+    }
+}
+
+impl<const B: usize> LowerBound for STree<B> {
+    #[inline]
+    fn lower_bound(&self, q: u32) -> usize {
+        #[cfg(target_arch = "x86_64")]
+        if avx2_rank_available() {
+            // SAFETY: the whole descent runs with the detected feature.
+            return unsafe { self.lower_bound_avx2(q) };
+        }
+        self.find(q, Self::rank)
+    }
+
+    fn lower_bound_batch(&self, qs: &[u32], out: &mut [usize]) {
+        #[cfg(target_arch = "x86_64")]
+        if avx2_rank_available() {
+            // SAFETY: detect once for all nodes in all queries.
+            return unsafe { self.batch_avx2(qs, out) };
+        }
+        self.batch(qs, out, Self::rank);
     }
 
     fn heap_bytes(&self) -> usize {
@@ -176,5 +223,30 @@ impl<const B: usize> STree<B> {
 
     pub fn is_empty(&self) -> bool {
         self.n == 0
+    }
+}
+
+#[cfg(all(test, target_arch = "x86_64"))]
+#[test]
+fn avx2_rank_matches_scalar() {
+    fn check<const B: usize>() {
+        let keys = [0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_fffe, u32::MAX];
+        for cut in 0..=B {
+            for &q in &keys {
+                let mut node = AlignedU32::filled(B, q);
+                node.as_mut_slice()[..cut].fill(q.saturating_sub(1));
+                // SAFETY: AVX2 detected below, one full aligned node.
+                unsafe {
+                    assert_eq!(
+                        STree::<B>::rank_avx2(node.as_ptr(), q),
+                        STree::<B>::rank(node.as_ptr(), q),
+                    );
+                }
+            }
+        }
+    }
+    if avx2_rank_available() {
+        check::<16>();
+        check::<32>();
     }
 }

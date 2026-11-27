@@ -98,6 +98,12 @@ pub fn compact(values: &[u32], mask: &[u8], offsets: &mut [u32], out: &mut [u32]
     }
     #[cfg(not(target_arch = "aarch64"))]
     {
+        #[cfg(target_arch = "x86_64")]
+        if std::is_x86_feature_detected!("avx2") {
+            check(values, mask, offsets, out);
+            // SAFETY: all slice lengths and the CPU feature have been checked.
+            return unsafe { avx2_impl::compact(values, mask, offsets, out) };
+        }
         compact_fused_scalar(values, mask, offsets, out)
     }
 }
@@ -250,5 +256,86 @@ mod neon_impl {
             &mut out[..],
             count,
         )
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+mod avx2_impl {
+    use super::fused_scalar_from;
+    use core::arch::x86_64::*;
+
+    struct Entry {
+        lanes: [u8; 8],
+        offsets: [u8; 8],
+    }
+
+    // Each mask selects one 16-byte entry. Widen the byte indices only at use.
+    static TABLE: [Entry; 256] = {
+        let mut table = [const { Entry { lanes: [0; 8], offsets: [0; 8] } }; 256];
+        let mut mask = 0;
+        while mask < 256 {
+            let mut lane = 0;
+            let mut kept = 0;
+            while lane < 8 {
+                table[mask].offsets[lane] = kept as u8;
+                if mask & (1 << lane) != 0 {
+                    table[mask].lanes[kept] = lane as u8;
+                    kept += 1;
+                }
+                lane += 1;
+            }
+            mask += 1;
+        }
+        table
+    };
+
+    #[target_feature(enable = "avx2")]
+    pub(super) unsafe fn compact(
+        values: &[u32],
+        mask: &[u8],
+        offsets: &mut [u32],
+        out: &mut [u32],
+    ) -> usize {
+        let done = values.len() / 8 * 8;
+        let mut count = 0;
+        for i in (0..done).step_by(8) {
+            // SAFETY: the caller checked the slice lengths. Each load/store
+            // spans eight elements and count <= i, even when none are kept.
+            unsafe {
+                let flags = _mm_loadl_epi64(mask.as_ptr().add(i).cast());
+                let zeros = _mm_cmpeq_epi8(flags, _mm_setzero_si128());
+                let keep = (!_mm_movemask_epi8(zeros) & 255) as usize;
+                let entry = &TABLE[keep];
+                let lanes = _mm256_cvtepu8_epi32(_mm_loadl_epi64(entry.lanes.as_ptr().cast()));
+                let local = _mm256_cvtepu8_epi32(_mm_loadl_epi64(entry.offsets.as_ptr().cast()));
+                let global = _mm256_add_epi32(_mm256_set1_epi32(count as i32), local);
+                _mm256_storeu_si256(offsets.as_mut_ptr().add(i).cast(), global);
+                let input = _mm256_loadu_si256(values.as_ptr().add(i).cast());
+                let packed = _mm256_permutevar8x32_epi32(input, lanes);
+                _mm256_storeu_si256(out.as_mut_ptr().add(count).cast(), packed);
+                // The exclusive offset of the last lane counts the first seven.
+                count += usize::from(entry.offsets[7]) + (keep >> 7);
+            }
+        }
+        fused_scalar_from(&values[done..], &mask[done..], &mut offsets[done..], out, count)
+    }
+
+    #[test]
+    fn all_lane_masks_match_scalar_with_tail() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let input = core::array::from_fn::<_, 19, _>(|i| i as u32 * 7);
+        for keep in 0..256 {
+            let mask = input.map(|v| if keep & (1 << ((v / 7) % 8)) == 0 { 0 } else { 128 });
+            let (mut offsets, mut out) = ([0; 19], [0; 19]);
+            let (mut expected_offsets, mut expected_out) = ([0; 19], [0; 19]);
+            let n = super::compact_fused_scalar(&input, &mask, &mut expected_offsets, &mut expected_out);
+            // SAFETY: AVX2 was detected and the four arrays have equal length.
+            let m = unsafe { compact(&input, &mask, &mut offsets, &mut out) };
+            assert_eq!(m, n);
+            assert_eq!(offsets, expected_offsets);
+            assert_eq!(out[..m], expected_out[..n]);
+        }
     }
 }
