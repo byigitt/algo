@@ -20,3 +20,4 @@ pub mod edit;
 pub mod hll;
 pub mod lcedit;
 pub mod predict;
+pub mod oa;

@@ -61,6 +61,7 @@ sweeps ([`docs/asymptotic/`](docs/asymptotic/)); survey and rejections in
 
 | Slice | Classical → improved bound | Count-level result | Wall-time verdict |
 |---|---|---|---|
+| `oa` | linear probing insert Θ(x²) → graveyard O(x); uniform worst Θ(1/δ) → elastic O(log 1/δ), funnel O(log² 1/δ) | slopes: graveyard 1.03 vs 1.88 tombstones; elastic worst insert d^1.01, funnel d^1.80, uniform 2^d | graveyard 8.2× faster at x=1024; elastic 40–80 ns vs 271 µs uniform worst insert at δ=2⁻¹⁴; uniform still wins on average cost; elastic needs c ≥ 2 |
 | `lcedit` | O(n²/w) Myers → O(n + k²) Landau–Vishkin | exactly (d+1)² LCE calls; slope in n 1.0 vs 2.01 | 8-byte-compare LCE wins 2–210× below d ≈ n/46; the suffix-array LCE of the theorem never wins up to 1e7 |
 | `predict` search | O(log n) → O(1 + log(1+η)) | 2.03·log₂(1+η) + 2.6 comparisons, flat in n | 8–11× `partition_point` at 2^26; ties `interp` |
 | `predict` sort | O(n log n) → O(Σ log(2+η_i)) | 5.96 vs 10–24 comparisons/key | radix sort wins on integers at every size |
