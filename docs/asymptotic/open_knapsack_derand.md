@@ -3,16 +3,21 @@
 **Verdict: PARTIAL.** I did not derandomize $\tilde O(n+t\sqrt{p_{\max}})$. What this note proves (revised after a hostile review; changes listed in §8):
 
 1. **Profit-free reduction (Theorem A).** Profit balancing is not the obstacle. Lemma 0, a re-proved version of BDP's balancing claim, produces a ratio-balanced medium instance. On that instance, weight windows already imply profit windows (Lemma 1, the Lipschitz lemma). The whole derandomization therefore reduces to one object: a deterministic *weight-only* splitter tree whose relative precision at level $\ell$ is $\kappa_\ell^{-1/3}$. That precision is weaker than the $\kappa_\ell^{-1/2}$ a random partition delivers.
-2. **A new deterministic bound (Theorem B).** Chan-style canonical halvers with *polynomial* quality give
-   $$\hat O\bigl(n+t\sqrt{p_{\max}}\cdot\kappa^{4/17}\bigr)\quad\text{deterministically},\qquad \kappa=t'/w^{*}\le t ,$$
-   where $w^{*}$ is the largest weight in the medium instance and $t'$ is its target. The bound is never worse than the derandomized $\hat O(n+t\sqrt{OPT})$ of Jin–Park–Saha–Xu, and on the medium instance it is a factor $\kappa^{9/34}$ smaller. Worst case over $w$, it is $\hat O(n+t^{21/17}\sqrt{p_{\max}})$.
+2. **New deterministic bounds (Theorems B and B′).** Write $p_M$ for the largest profit among the medium items, and $\kappa=t'/w^*$ (the medium instance's target over its largest weight, $\le t$).
+   - **Theorem B′ (unconditional):**
+     $$\hat O\bigl(n+t^{6/5}p_M^{2/5}+t\,w^*+w'^2\bigr)\qquad(t\ge\sqrt{p_M}).$$
+     It uses only JPSX's value-only convolution and SMAWK. $w'$ is the largest weight over good and medium items.
+   - **Theorem B (conditional on hypothesis H_W,** witnessed bounded monotone max-plus convolution, §5.2):
+     $$\hat O\bigl(n+t\sqrt{p_M}\,\kappa^{4/17}+w'\sqrt{p_{\max}}\bigr).$$
+     This is never worse than the derandomized $\hat O(n+t\sqrt{OPT})$, gains a factor $\kappa^{9/34}$ on the medium instance, and in the worst case is $\hat O(n+t^{21/17}\sqrt{p_{\max}})$.
 3. **Obstruction (§6).** Canonical-witness halvers reach precision $\varepsilon$ only with pieces of $b\approx\varepsilon^{-2}$ items. The canonical family then has $\Theta(b^2w)$ $(I,i,y)$-cells, so reaching precision $\kappa^{-1/3}$ at the root costs $\Omega(t^2/w)$. Full derandomization along this route needs either (a) canonical families of size $\kappa^{o(1)}$ per node or (b) a splitter whose errors cancel across pieces. A round-robin splitter in profit-to-weight-ratio order is explicitly broken. No construction I know avoids "poly($\kappa$) canonical sets or the unknown Pareto frontier". That is the stop condition, and it is met for full $\tilde O(n+t\sqrt{p_{\max}})$.
 
-**Confidence in Theorem B: ≈60%.** The arithmetic and the exponent $4/17$ were independently re-derived in the review. Theorem B still depends on three steps that are argued here but not written out at full paper rigour:
+   A second, independent gap: deterministic **witnesses** for bounded monotone max-plus convolution are not available off the shelf (§5.2). The same gap affects every Chan-halver derandomization that uses the JPSX convolution, including the $n+W\sqrt{OPT}$ entry in JPSX's Table 3, unless the JPSX algorithm is opened up [INFERENCE].
 
-- (i) Lemma D, the deterministic BDP Thm 12/32 (only sketched with cost accounting in §3);
-- (ii) Lemma W, deterministic witness recovery for bounded monotone max-plus convolution (a standard Alon–Naor argument, sketched only);
-- (iii) Lemma 0, the re-proved balancing window. Its proof is complete, but it is new and has been checked only by me and by E6.
+**Confidence.**
+- Theorem B′: ≈65%. Lemma 0 was checked exhaustively by the reviewer, and the cost accounting is new and checked once.
+- Theorem B given H_W: ≈70%.
+- H_W itself: open. It is plausible via JPSX's witness-count verifier, but unverified.
 
 Everything marked **[UNPROVEN]** or **[INFERENCE]** is exactly that.
 
@@ -57,23 +62,34 @@ The oracles are bounded monotone max-plus convolution (BDP Thm 7) and BDP Thm 12
 | component | deterministic replacement |
 |---|---|
 | bounded monotone max-plus convolution, length $L$, value range $M$ | JPSX Thm 1.3 (plus BDP Thm 8 for one-monotone): $\hat O(L\sqrt M)$ |
-| BDP Thm 12/32 ($P_I[0..t;0..v]$ in $\tilde O(n+t\sqrt v)$, and the swapped version) | **Lemma D** below (sketch). The JPSX remark asserts only the $W\cdot OPT^\alpha$ consequence, so it is not enough by itself. |
+| BDP Thm 12/32 ($P_I[0..t;0..v]$ in $\tilde O(n+t\sqrt v)$, and the swapped version) | **Lemma D** below (sketch; **needs H_W**). Theorem B′ avoids it: it uses SMAWK DPs on ranges of length $O(w')$ and at the leaves. |
 | (R1) Lemma 9 | **replaced by Lemma 0** below. BDP's window $\pm11w_{\max}$ is in terms of the *original* $w_{\max}$, and their dummy-item patch breaks ratio balance. |
 | (R2) random partition into $2^q$ groups | **open: this note** |
 
-**Lemma D (deterministic BDP Thm 12/32) [sketch; full rigour UNPROVEN].** $P_I[0..t;0..v]$ can be computed deterministically in $\hat O(n+t\sqrt v)$. Symmetrically, $W_I[0..v;0..t]$ (minimum weight for profit $\ge k$) in $\hat O(n+v\sqrt t)$.
+**Lemma D (deterministic BDP Thm 12/32) [sketch; conditional on H_W; full rigour UNPROVEN].** Deterministically, $P_I[0..t;0..v]$ can be computed in $\hat O(n+t\sqrt v)$ and $W_I[0..v;0..t]$ (minimum weight for profit $\ge k$) in $\hat O(n+v\sqrt t)$.
 
-*Sketch.* Follow BDP App. C. Fix one group $G_{a,\beta}$, with weights in $[2^{a-1},2^a)$ and profits in $[2^{\beta-1},2^\beta)$. Every relevant $x$ uses at most $z=\lceil\min(t/2^{a-1},v/2^{\beta-1})\rceil$ of its items. BDP split $G_{a,\beta}$ at random into $z$ subgroups and then colour-code into $u^2$ buckets. Replace both steps by Chan's recursion (his Lemma 2.6) with his 2D P-MAX halvers (his App. A): $(k,k/\log k)$-halvers applied until the cardinality bound is polylog, followed by the 2D Koiliaris–Xu base case. Multisets use the aligned rank blocks of §5.1.
+*Sketch.* Follow BDP App. C. Fix one group $G_{a,\beta}$, with weights in $[2^{a-1},2^a)$ and profits in $[2^{\beta-1},2^\beta)$. Every relevant $x$ uses at most $z=\lceil\min(t/2^{a-1},v/2^{\beta-1})\rceil$ of its items. BDP split $G_{a,\beta}$ at random into $z$ subgroups and then colour-code into $u^2$ buckets. Replace both steps by Chan's recursion with his 2D P-MAX halvers.
 
-Every convolution involved is a bounded monotone max-plus convolution of "exact $i$ items, weight $\le y$" profiles:
+**What is inherited from Chan (2601.01390).**
+- (C1) Def. 2.2 in its App. A form: for every $S$ with $|S|\le k$ that is max-profit among $|S|$-subsets of the same weight, there is an equivalent $\hat S$ with $|\hat S\cap X'|,|\hat S\cap X''|\le|\hat S|/2+\Delta$.
+- (C2) Lemma 2.3, cardinality discrepancy by conditional expectations. It is unchanged.
+- (C3) Lemma 2.4 in 2D: canonical sets from the Koiliaris–Xu recursion over value-dyadic intervals. Here the cells are "exact $i$ items, weight $\le y$" monotone profiles combined by bounded monotone max-plus convolution, with the aligned rank blocks of §5.1 for repeated weights.
+- (C4) Lemma 2.5, giving a $(k,k/\log k)$-halver with $b=\mathrm{polylog}$.
+- (C5) Lemma 2.6's recursion. The clipped sumset becomes a max-plus convolution of cardinality-bounded "weight $\le$" profiles, and the output dominates $P^{(\le k)}$ at every relevant entry.
+- (C6) Chan's Theorem 2.7 weight classes are replaced by the $(a,\beta)$ groups of BDP App. C.
 
-- one halver, or one base case, costs $\hat O(2^a2^{\beta/2})$, and there are $\tilde O(z)$ of them;
-- a recursion node with cardinality bound $k$ merges two profiles of length $k2^a$ and range $k2^\beta$, at cost $\hat O(k2^a\sqrt{k2^\beta})$;
-- the merges are geometric, dominated by $k=z$: $\hat O(z2^a\sqrt{z2^\beta})\le\hat O(t\sqrt v)$, using $z2^a\lesssim t$ and $z2^\beta\lesssim v$;
-- all halvers together cost $\hat O(z2^a2^{\beta/2})\le\hat O(t\sqrt v)$;
-- the $O(\log t\log v)$ groups are combined by monotone convolutions.
+Chan himself writes "the rest of the changes are easy to work out". That part is inherited unverified.
 
-The swapped version is the same with min-plus. The step not written out in full is the multiset/rank-block bookkeeping inside Chan's recursion.
+**Why "weight $\le y$" cells are as good as Chan's exact-weight P-MAX.** Let $x$ be a Pareto witness (Fact 0) and $J$ a group or subgroup. Then $x\cap J$ is max-profit among subsets of $J$ with the same cardinality and weight, since a better one would contradict Fact 0. So $x\cap J$ satisfies (C1)'s hypothesis. A canonical cell for $(I,i,y=w(S\cap I))$ has exactly $i$ items, weight $\le y$ and profit $\ge p(S\cap I)$. By Fact 0 applied to all replaced pieces at once, every replaced piece has equal weight and profit, and the cardinality is preserved exactly. So $\hat S$ is a legitimate (C1) witness, with $|\hat S|=|S|\le k$.
+
+**Dependence on H_W.** (C3) needs each canonical cell as an explicit subset, i.e. one witness per convolution entry. With the JPSX value-only algorithm this is exactly H_W. With brute-force witnesses the halver cost becomes $\tilde O(2^a\cdot\text{(conv length)})$ per level, and Lemma D's bound survives only when $2^a\lesssim\sqrt v$.
+
+**Cost (given H_W).**
+- One halver, or one base case, costs $\hat O(2^a2^{\beta/2})$; there are $\tilde O(z)$ of them.
+- A recursion node with cardinality bound $k$ merges profiles of length $k2^a$ and range $k2^\beta$, at cost $\hat O(k2^a\sqrt{k2^\beta})$. Summed geometrically and dominated by $k=z$, this is $\hat O(t\sqrt v)$.
+- The $O(\log t\log v)$ groups are combined by monotone convolutions.
+
+The swapped version is the same with min-plus.
 
 ### Lemma 0 (balancing window, re-proved)
 
@@ -104,9 +120,11 @@ Items of $P$ have ratio $\ge\rho$, and items outside $P$ have ratio $\le\rho$. T
 
 **Deterministic reduction.** Compute the following three things.
 
-1. The bad part: $P_B[0..2w';\,0..2p_{\max}]$. Bad sets of weight $\le2w'$ have profit $<\rho w'\le2p_{\max}$. By Lemma D this costs $\hat O(n+w'\sqrt{p_{\max}})$.
-2. The good part: for $d\le4w'$, the minimum profit of a subset of $G$ with weight $\ge d$, restricted to profit $<8p_{\max}$. This is the swapped Lemma D, at cost $\hat O(n+w'\sqrt{p_{\max}})$.
+1. The bad part: $P_B[0..2w';\,0..2p_{\max}]$. Bad sets of weight $\le2w'$ have profit $<\rho w'\le2p_{\max}$. By Lemma D this costs $\hat O(n+w'\sqrt{p_{\max}})$. Under Theorem B′ it is done instead by the SMAWK DP below, in $O(n\log n+w'^2)$.
+2. The good part: for $d\le4w'$, the minimum profit of a subset of $G$ with weight $\ge d$, restricted to profit $<8p_{\max}$. This is the swapped Lemma D, at cost $\hat O(n+w'\sqrt{p_{\max}})$; under Theorem B′ it is a min-plus SMAWK DP in $O(n\log n+w'^2)$.
 3. The medium part: $P_M$ on $T=[t'-7w',t'+7w']$, where $t'=w(P\cap M)$.
+
+**SMAWK DP** (deterministic, standard; Kellerer–Pferschy, Axiotis–Tzamos). To get $P_J[0..T]$, group the items by weight value. Each group's profile (sums of top-$j$ profits) is concave. Fold the groups in one at a time; each max-plus step against a concave sequence takes $O(T)$ by SMAWK. The total is $O(|J|\log|J|+T\cdot\#\text{distinct weights})$, and witnesses are free.
 
 Combine the three by monotone max-plus convolutions of length $O(w')$. The value range of $P_M$ on $T$ is $\le\rho_{\max}(15w')\le60p_{\max}$ by Lemma 1. This costs $\hat O(w'\sqrt{p_{\max}})$. Since $w'\le t$, everything outside the medium tree costs $\hat O(n+t\sqrt{p_{\max}})$.
 
@@ -142,7 +160,7 @@ The $E$-part of level $\ell$ costs, by (1),
 $$2^\ell\cdot\hat O\bigl((E_\ell m_\ell)^{3/2}\sqrt{\rho_{\max}}\bigr)=\hat O\bigl(t\sqrt{p_{\max}}\cdot E_\ell^{3/2}\kappa_\ell^{1/2}\bigr).\tag{2}$$
 The reduction-window part costs $\sum_\ell2^\ell(8w'/2^\ell)^{3/2}\sqrt{\rho_{\max}}=O(w'^{3/2}\sqrt{\rho_{\max}})=O(w'\sqrt{p_{\max}})$, using $\rho_{\max}w'\le4p_{\max}$ from (1). Since $w'\le t$, this is $O(t\sqrt{p_{\max}})$. This is exactly where BDP's original-$w_{\max}$ window would have been fatal, and Lemma 0 is what makes it harmless.
 
-Leaves have $m_q=w\cdot\mathrm{polylog}$ and total relative deviation $\le1/2$. This uses $t'\ge28w'$; otherwise §3 computes $P_M$ directly. Each leaf profile up to weight $\tfrac32m_q$, with profits capped at $\rho_{\max}\tfrac32 m_q=\tilde O(p_{\max})$, costs $\hat O(|I_j|+w\sqrt{p_{\max}})$ by Lemma D. There are $2^q\le\kappa$ leaves, so the leaves cost $\hat O(n+t\sqrt{p_{\max}})$.
+Leaves have $m_q=w\cdot\mathrm{polylog}$ and total relative deviation $\le1/2$. This uses $t'\ge28w'$; otherwise §3 computes $P_M$ directly. Each leaf profile up to weight $\tfrac32m_q$, with profits capped at $\rho_{\max}\tfrac32 m_q=\tilde O(p_{\max})$, costs $\hat O(|I_j|+w\sqrt{p_{\max}})$ by Lemma D, so the $2^q\le\kappa$ leaves cost $\hat O(n+t\sqrt{p_{\max}})$. Under Theorem B′ the leaves use the SMAWK DP instead, at $\tilde O(|I_j|+w^2)$ each, i.e. $\tilde O(n+tw)$ in total.
 
 > **Theorem A (reduction).** Suppose that, for the medium instance, one can deterministically build a depth-$q$ partition tree ($2^q=\kappa/\mathrm{polylog}$) in which every relevant breakpoint has a Pareto witness that is $\delta$-good, with $\delta_\ell$ as above. Then, assuming Lemma D, 0-1 knapsack is solvable deterministically in
 > $$\hat O\Bigl(n+t\sqrt{p_{\max}}\bigl(1+\textstyle\max_\ell E_\ell^{3/2}\kappa_\ell^{1/2}\bigr)+\text{(tree construction)}\Bigr).$$
@@ -163,7 +181,9 @@ Work at one node with item set $X$, mass $m$, and $\kappa_v=m/w$. Prune every we
 
 *Proof.* Follow Chan's Lemma 2.4, with the 2D modification of his Appendix A. Recursively split the class's value range into dyadic intervals until each holds $\le b$ points of $S_a$. A single-value interval can hold $j>b$ points. Those $j$ items are the top-$j$ profit ranks of that weight (Fact 0, equal-weight swaps; ties broken by a fixed order). The rank prefix $[1..j]$ is a union of $\lfloor j/b\rfloor$ aligned $b$-blocks and $\le\log b$ smaller aligned dyadic blocks, so each visited single-value leaf contributes $\le j/b+\log b$ pieces.
 
-Each other piece $S\cap I$ with $i$ items is replaced by the canonical set for $(I,i,w(S\cap I))$. That set has weight $\le$ and profit $\ge$ the piece, so by Fact 0 all pieces are equivalent. The counting is Chan's: each dyadic level visits $O(|S_a|/b+1)$ intervals. The rank blocks add a $\log b$ factor to the "+1" term. ∎
+Each other piece $S\cap I$ with $i$ items is replaced by the canonical set for $(I,i,w(S\cap I))$. That set has weight $\le$ and profit $\ge$ the piece, so by Fact 0 all pieces are equivalent. The counting is Chan's: each dyadic level visits $O(|S_a|/b+1)$ intervals.
+
+The rank blocks multiply the **whole** piece count by at most $\log b$, giving $O\bigl((|S_a|/b+1)\log w\log b\bigr)$. Because the extra blocks are smaller, their discrepancy is smaller, so (3) changes only by polylog factors. ∎
 
 **Lemma 4 (weighted discrepancy).** Let $\mathcal C$ be a family of subsets of $X$. In $O(\sum_{S\in\mathcal C}|S|+|X|)$ arithmetic operations one can compute a partition $X=X'\sqcup X''$ with
 $$\Bigl|w(S\cap X')-\tfrac{w(S)}2\Bigr|\le\sqrt{2\textstyle\sum_{i\in S}w_i^2\ln(4|\mathcal C|^2)}\quad\text{for all }S\in\mathcal C.$$
@@ -180,9 +200,22 @@ $$Q_{I,i}=\max_{i'+i''=i}Q_{I',i'}\oplus Q_{I'',i''}.$$
 
 Each $\oplus$ is a bounded monotone max-plus convolution of length $\le\ell b$ and range $\le2\rho_{\max}2^ab$. By JPSX it costs $\hat O(\min\{(\ell b)^2,\ \ell b\sqrt{\rho_{\max}2^ab}\})$. One dyadic level has $2^a/\ell$ intervals and $b^2$ pairs $(i',i'')$, so it costs $\hat O(b^{3.5}2^{1.5a}\sqrt{\rho_{\max}})$. Summing over levels and classes and using (1):
 $$G(b)=\hat O\bigl(b^{3.5}\,w\sqrt{p_{\max}}\bigr)\ \text{ per node}.\tag{4}$$
-To list the sets one needs a witness per entry. **Lemma W** [standard, sketched; UNPROVEN in detail]: restrict the non-monotone side to Alon–Naor isolating index sets, using BDP Thm 8's one-monotone reduction, with restricted entries shifted by $M+1$ so the range stays bounded. This recovers witnesses of bounded monotone max-plus convolution deterministically with polylog overhead.
+To list the sets one needs a witness per convolution entry.
 
-Listing then costs $O(b)$ per cell set. Lemma 4 costs $O(\sum_{S\in\mathcal C_b}|S|)=\tilde O(b^3w+n_v\log b)$. Pruning and reading the items costs $O(n_v\log)$. Summed over a level, $\sum_v n_v\le n$, so the rank blocks add only $O(n\log b)$ per level and $\tilde O(n)$ overall.
+**Hypothesis H_W.** Bounded monotone max-plus convolution (one side monotone, length $L$, value range $M$) can be computed **with a witness for every entry**, deterministically, in $\hat O(L\sqrt M)$.
+
+**What is proven toward H_W (Lemma W′).**
+- (a) **$-\infty$ handling.** On the monotone side, $-\infty$ entries form a prefix; drop it and shift the index. On the other side, replace $-\infty$ by $B_{\min}-\Delta$, where $\Delta=(A_{\max}-A_{\min})+(B_{\max}-B_{\min})+1$. Any output below $A_{\min}+B_{\min}$ is then read as $-\infty$. The range grows to $\le3\Delta=O(M)$.
+- (b) **Restriction.** For $R\subseteq[L]$, set $B_R[r]=B[r]$ if $r\in R$ and $B_{\min}-\Delta$ otherwise. This keeps $A$ monotone and the range $O(M)$. Then $C_R[k]=C[k]$ iff $W_k\cap R\ne\emptyset$, where $W_k$ is the witness set of entry $k$.
+- (c) **Bit extraction.** For $j<\lceil\log L\rceil$, run once on $R_j=\{r\in R:\mathrm{bit}_j(r)=1\}$. That is $\lceil\log L\rceil$ restricted runs. If $|W_k\cap R|=1$, the bits spell the witness; verify it with one $O(1)$ check. So **unique** witnesses cost $O(\log L)$ value-only convolutions.
+- (d) **The missing step is isolation.** No fixed family isolates every set cheaply. Any family $\mathcal F$ with $|R\cap W|=1$ for some $R\in\mathcal F$, for every nonempty $W\subseteq[L]$, has $|\mathcal F|\ge L$. Proof: let $W_j=[L]\setminus\{e_1,\dots,e_{j-1}\}$. Some $R_j\in\mathcal F$ meets $W_j$ in a single element $e_j$, so $R_j\subseteq\{e_1,\dots,e_j\}$ and $e_j\in R_j$. The $R_j$ are therefore distinct. ∎
+
+  Alon–Naor avoid this by choosing the restriction sets adaptively, using **witness counts** $|R\cap W_k|$, which are integer matrix products in the Boolean setting. For bounded max-plus, counts by 2D (index × value) FFT cost $\tilde O(LM)$, and brute force costs $O(L^2)$. Both are too slow here.
+- **[INFERENCE]** JPSX's verifier computes $s_{i,j}$ and $s'_{i,j}$ (their §2), and $s-s'$ is the exact witness count. So a white-box extension to witness counts, and then witnesses, is plausible, but I have not checked it.
+
+**Consequence.** Theorem B, and Lemma D, are conditional on H_W. The same applies, as far as I can tell, to any derandomization of Bringmann–Cassis-type knapsack through Chan's halvers plus a value-only bounded convolution [INFERENCE]. Theorem B′ below avoids H_W.
+
+Given H_W, listing costs $O(b)$ per cell set. Lemma 4 costs $O(\sum_{S\in\mathcal C_b}|S|)=\tilde O(b^3w+n_v\log b)$. Pruning and reading the items costs $O(n_v\log)$. Summed over a level, $\sum_v n_v\le n$, so the rank blocks add only $O(n\log b)$ per level and $\tilde O(n)$ overall.
 
 ### 5.3 Parameter choice
 
@@ -200,11 +233,43 @@ The exponent comes from balancing $b^{-3/4}\kappa^{1/2}=b^{3.5}/\kappa$, which g
 
 Both terms decrease geometrically with depth. Adding the leaves, the reduction of §3, and the final reconstruction (BDP §3.3, $\tilde O(t)$ with witnesses):
 
-> **Theorem B.** 0-1 knapsack can be solved **deterministically** in $\hat O\bigl(n+t\sqrt{p_{\max}}\,\kappa^{4/17}\bigr)$, where $\kappa=t'/w^*\le t$ comes from the medium instance of Lemma 0. It rests on Lemma 0 (proved), Lemma D (sketched) and Lemma W (sketched).
+> **Theorem B (conditional on H_W).** 0-1 knapsack can be solved **deterministically** in
+> $$\hat O\bigl(n+t\sqrt{p_M}\,\kappa^{4/17}+w'\sqrt{p_{\max}}\bigr),$$
+> where $p_M$ and $\kappa=t'/w^*\le t$ come from the medium instance of Lemma 0. The analysis only uses $\rho_{\max}w^*\le4p_M$. The second term pays for the reduction parts and the $7w'$ allowance. Ingredients: Lemma 0 (proved), Lemma D (sketched, needs H_W) and H_W.
 >
 > **Corollaries.**
 > - (a) $\hat O(n+t^{21/17}\sqrt{p_{\max}})$.
-> - (b) The bound is never worse than deterministic $\hat O(n+t\sqrt{OPT})$. On the medium instance $p_{\max}\kappa\le 8\,OPT'$, so the gain is a factor $\kappa^{9/34}$.
+> - (b) The bound is never worse than deterministic $\hat O(n+t\sqrt{OPT})$. Two facts give this: $p_M\kappa\le8\,OPT'\le8\,OPT$ on the medium instance, and $w'\sqrt{p_{\max}}\le t\sqrt{OPT}$ because $p_{\max}\le OPT$ once every item fits. The main term gains a factor $\kappa^{9/34}$.
+>
+> The earlier statement with the original $p_{\max}$ in the main term was too loose. Counterexample: one good item of profit about $OPT/2$ with $\kappa\gg1$.
+
+### 5.4 Theorem B′: an unconditional variant
+
+Avoid H_W everywhere:
+- the leaves and the three reduction parts use the SMAWK DP;
+- the halver cells are built by a **Bellman DP with take-tables**, which gives explicit sets;
+- the value-dyadic tree is **truncated** at interval length $\lambda_a=\max(1,\lceil4^ab/m\rceil)$ in class $a$.
+
+*Truncation error.* The pieces cut by truncation number at most $2^a/\lambda_a$ per class. Each has discrepancy $\le2^a\sqrt{bL}$, where $L=\log|\mathcal C|$. Their total is $\le4^a\sqrt{bL}/\lambda_a\le m\sqrt{L}/\sqrt b$, so (3) still holds. Classes with $4^ab<2m$ use single values only, where the cells are top-$i$ sums and need no DP.
+
+*Generation cost.* Bellman over a dyadic interval $I$ (exactly $i\le b$ items, weight window $\ell b$) costs $n_I\,b\cdot\ell b$. One depth costs $n_{v,a}b^2\ell$, and summing over $\ell\le\lambda_a$ gives $O(n_{v,a}b^2\lambda_a)$. Pruning gives $n_{v,a}\le2m$, so a node costs $O(b^3w^2+n_v\log)$. Lemma 4 is dominated.
+
+*Optimization.* Per level, the halvers cost $t\,w\,b^3/\kappa_\ell$ and the merges cost $t\sqrt{p_M}\,b^{-3/4}\kappa_\ell^{1/2}$. Balance them with
+$$b_\ell=(\sqrt{p_M}/w)^{4/15}\kappa_\ell^{2/5},$$
+clipped to $[\mathrm{polylog},\kappa_\ell^{2/3}]$. With $\kappa w=t$, each level then costs
+$$t\sqrt{p_M}\,\bigl(t/\sqrt{p_M}\bigr)^{1/5}=t^{6/5}p_M^{2/5},$$
+geometric in $\ell$. The polylog clip at deep levels costs $\tilde O(tw)$. Adding the SMAWK leaves ($\tilde O(tw^*)$) and reduction parts ($O(w'^2)$):
+
+> **Theorem B′.** Deterministically, and using only JPSX Thm 1.3 as a value oracle, 0-1 knapsack runs in
+> $$\hat O\bigl(n+t^{6/5}p_M^{2/5}+t\,w^*+w'^2\bigr)\qquad\text{whenever }t\ge\sqrt{p_M}.$$
+> Not simulated. This is cost accounting only, checked by me once.
+
+**Where B′ is new [INFERENCE].** One example: $p_M=t^{0.9}$, $w^*\le t^{0.56}$, $t^{0.78}<w_{\max}$ (heavy items are bad items, so $w'\le t^{0.78}$), $n\ge t$, and $OPT>t^{1.12}$. Then B′ is $t^{1.56}$. The other bounds are larger:
+- $t\sqrt{OPT}>t^{1.56}$;
+- $p_{\max}^2\ge t^{1.8}$;
+- $w_{\max}^2$ and $t\,w_{\max}$ are $>t^{1.56}$.
+
+The regime is narrower than Theorem B's.
 
 **Novelty regime [INFERENCE, w.r.t. the bounds surveyed: BDP Table 1, JPSX Table 3, 2609.37449 (incl. its deterministic $n+p_{\max}^2$), 2610.06783].** Take the worst case over instances with given $(n,t,p_{\max})$ and $n\ge t$. Then Theorem B beats all of the following when $t^{14/17+\Omega(1)}\le p_{\max}\le t^{26/17-\Omega(1)}$:
 
@@ -255,6 +320,12 @@ The experiments only support the formal statements: Lemmas 0 and 1, the sufficie
   - §6.3 is now a conjecture.
   - The error recursion is corrected to $E_{\ell+1}\le E_\ell+2\varepsilon_\ell$.
 - **Simulation.** Added E6, the full-range E1, the rank blocks in the canonical family, and the reduction allowance in the windowed tree.
+- **Second review.**
+  - Corollary (b) fixed: the main term uses $p_M$, plus $\hat O(w'\sqrt{p_{\max}})$.
+  - Lemma W could **not** be completed as requested. A fixed isolating family needs $\ge L$ sets (proved in §5.2), and Alon–Naor's adaptive choice needs witness counts that cost $\tilde O(LM)$ for bounded max-plus. So it is now hypothesis H_W, with the provable parts (−∞ handling, restriction, bit extraction) written out.
+  - Lemma D now states its dependence on H_W, the Fact-0 argument for "weight $\le y$" cells, and the inherited Chan parts (C1)–(C6).
+  - Lemma 3's $\log b$ factor now multiplies the whole piece count.
+  - New unconditional Theorem B′, which avoids H_W via Bellman take-tables, truncated dyadic trees and SMAWK leaves.
 
 ## References
 
