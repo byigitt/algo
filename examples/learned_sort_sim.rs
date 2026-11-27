@@ -150,7 +150,7 @@ fn merge_sort(v: &mut [u64], buf: &mut Vec<u64>, cmp: &mut u64) {
 
 /// 3-way (Dijkstra) quicksort with uniformly random pivots; loops on the larger part.
 /// Expected comparisons for a key of multiplicity c in a cell of C keys:
-/// <= 2 + 4 ln(C / c) (the doc's Lemma 2). Merge sort below a depth budget keeps the
+/// <= 2 + 4 ln(C / c) (the doc's Lemma 1). Merge sort below a depth budget keeps the
 /// worst case at O(C log C).
 fn quick3(mut v: &mut [u64], rng: &mut Rng, buf: &mut Vec<u64>, cmp: &mut u64, mut depth: u32) {
     loop {
