@@ -222,3 +222,29 @@ fn f32_matches_baseline() {
         }
     }
 }
+
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn avx2_block_kernels_match_scalar() {
+    if !is_x86_feature_detected!("avx2") {
+        return;
+    }
+    fn check<T: Key>(data: &[T], lim: u32) {
+        assert_eq!(kernel::min64::<T, true>(data), kernel::min64::<T, false>(data));
+        let (mut output, mut expected) = ([0; BLOCK], [0; BLOCK]);
+        let n = kernel::compact64::<T, true>(data, lim, &mut output);
+        let m = kernel::compact64::<T, false>(data, lim, &mut expected);
+        assert_eq!(&output[..n], &expected[..m]);
+    }
+    let mut rng = StdRng::seed_from_u64(29);
+    for mode in [0, 3, 7] {
+        let data = make(&mut rng, BLOCK + 7, mode);
+        let floats: Vec<_> = data.iter().map(|&x| f32::from_bits(x)).collect();
+        for start in 0..8 {
+            for lim in [0, 7, 0x7fff_ffff, 0x8000_0000, u32::MAX] {
+                check(&data[start..], lim);
+                check(&floats[start..], lim);
+            }
+        }
+    }
+}

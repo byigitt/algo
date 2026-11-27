@@ -28,6 +28,8 @@
 //! largest keys (returned only when fewer than `k` other values exist),
 //! negative NaNs (sign bit set) the smallest. Payloads are preserved.
 
+#[cfg(target_arch = "x86_64")]
+mod avx2;
 mod kernel;
 mod radix;
 #[cfg(test)]
@@ -124,7 +126,7 @@ pub struct Config {
     pub interleave: bool,
     /// Slice API: seed the bound from a 2048-key block sample.
     pub sample: bool,
-    /// Use the NEON kernels (ignored off aarch64).
+    /// Use NEON or runtime-detected AVX2 block kernels when available.
     pub simd: bool,
 }
 
