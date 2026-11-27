@@ -113,3 +113,7 @@ path = "examples/learned_sort_sim.rs"
 [[example]]
 name = "sort_collisions_sim"
 path = "examples/sort_collisions_sim.rs"
+
+[[example]]
+name = "knapsack_derand_sim"
+path = "examples/knapsack_derand_sim.rs"
