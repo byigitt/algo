@@ -1,7 +1,4 @@
-//! x86_64 AVX2 prefix-sum kernel: 8-lane in-register scan (two in-lane byte
-//! shifts + one cross-lane fix-up) with the carry-decoupled update used by the
-//! NEON fast path (`carry += broadcast(local[7])`, one add per 8 values on the
-//! loop-carried chain).
+//! AVX2 inclusive scan with independent running totals for the two 128-bit lanes.
 
 use core::arch::x86_64::*;
 
@@ -14,26 +11,45 @@ use super::scalar_from;
 /// [`super::prefix_sum`] does).
 #[target_feature(enable = "avx2")]
 pub fn prefix_sum(data: &mut [u32]) {
-    let n = data.len() / 8;
-    let p = data.as_mut_ptr();
-    let last = _mm256_set1_epi32(7);
-    let mut carry = _mm256_setzero_si256();
-    for i in 0..n {
-        // SAFETY: i < len/8, so p+8i..p+8i+8 lies within `data`; unaligned
-        // load/store intrinsics have no alignment requirement.
+    let mut halves = _mm256_setzero_si256();
+    let (groups, tail) = data.as_chunks_mut::<8>();
+    for group in groups {
+        // SAFETY: a full eight-element group, with no alignment requirement.
         unsafe {
-            let ptr = p.add(8 * i) as *mut __m256i;
+            let ptr = group.as_mut_ptr().cast();
             let mut x = _mm256_loadu_si256(ptr);
             x = _mm256_add_epi32(x, _mm256_slli_si256::<4>(x));
             x = _mm256_add_epi32(x, _mm256_slli_si256::<8>(x));
-            // Broadcast the low 128-bit lane's total into the high lane only.
-            let t = _mm256_shuffle_epi32::<0xFF>(x);
-            x = _mm256_add_epi32(x, _mm256_permute2x128_si256::<0x08>(t, t));
-            let total = _mm256_permutevar8x32_epi32(x, last);
-            _mm256_storeu_si256(ptr, _mm256_add_epi32(x, carry));
-            carry = _mm256_add_epi32(carry, total);
+
+            // Track sums of low and high halves independently. The low half
+            // needs both old totals. The high half also needs this low half.
+            let old = halves;
+            halves = _mm256_add_epi32(old, _mm256_shuffle_epi32::<0xff>(x));
+            let cross = _mm256_permute2x128_si256::<0x21>(old, halves);
+            _mm256_storeu_si256(ptr, _mm256_add_epi32(_mm256_add_epi32(x, old), cross));
         }
     }
-    let acc = _mm256_extract_epi32::<0>(carry) as u32;
-    scalar_from(&mut data[n * 8..], acc);
+    let low = _mm256_castsi256_si128(halves);
+    let high = _mm256_extracti128_si256::<1>(halves);
+    let carry = _mm_cvtsi128_si32(_mm_add_epi32(low, high)) as u32;
+    scalar_from(tail, carry);
+}
+
+#[test]
+fn avx2_scan_matches_scalar_at_unaligned_starts() {
+    if !std::is_x86_feature_detected!("avx2") {
+        return;
+    }
+    for start in 0..8 {
+        for len in [7, 8, 9, 15, 16, 17, 31, 32, 33, 511, 512, 513] {
+            let mut actual: Vec<_> = (0..len + 8)
+                .map(|i| (i as u32).wrapping_mul(0x8000_0001))
+                .collect();
+            let mut expected = actual.clone();
+            super::prefix_sum_scalar(&mut expected[start..start + len]);
+            // SAFETY: AVX2 was detected above.
+            unsafe { prefix_sum(&mut actual[start..start + len]) };
+            assert_eq!(actual, expected);
+        }
+    }
 }

@@ -286,6 +286,17 @@ fn shift_or_words<const ACC: bool>(
             shift_or_neon::<true>(bits.as_mut_ptr(), lo, hi, q, r)
         }
     };
+    #[cfg(target_arch = "x86_64")]
+    if std::is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected and the bounds above cover both source windows.
+        return unsafe {
+            if r == 0 {
+                shift_or_avx2::<false, ACC>(bits, lo, hi, q, r)
+            } else {
+                shift_or_avx2::<true, ACC>(bits, lo, hi, q, r)
+            }
+        };
+    }
     #[cfg(not(target_arch = "aarch64"))]
     let acc = shift_or_portable(bits, lo, hi, q, r);
     if ACC { acc } else { 0 }
@@ -314,6 +325,68 @@ fn shift_or_portable(bits: &mut [u64], lo: usize, hi: usize, q: usize, r: u32) -
         let v = bits[d] | (bits[d - q] << r) | (bits[d - q - 1] >> 1 >> l);
         bits[d] = v;
         acc &= v;
+    }
+    acc
+}
+
+/// Update four words at a time, descending so overlapping source words still
+/// contain the previous item's state. ACC controls the optional fullness test.
+///
+/// The caller guarantees AVX2, q < lo <= hi < bits.len(), and r < 64.
+/// SHIFT must agree with whether r is nonzero.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn shift_or_avx2<const SHIFT: bool, const ACC: bool>(
+    bits: &mut [u64],
+    lo: usize,
+    hi: usize,
+    q: usize,
+    r: u32,
+) -> u64 {
+    use core::arch::x86_64::*;
+    debug_assert_eq!(SHIFT, r != 0);
+    let left = _mm_cvtsi32_si128(r as i32);
+    let right = _mm_cvtsi32_si128((64 - r) as i32);
+    let mut full = _mm256_set1_epi64x(-1);
+    let p = bits.as_mut_ptr();
+    let mut end = hi + 1;
+    while end - lo >= 4 {
+        end -= 4;
+        // SAFETY: lo > q, end + 4 <= hi + 1 <= len. Both source
+        // vectors and the old destination are read before the single store.
+        unsafe {
+            let src = p.add(end - q);
+            let dst = p.add(end).cast();
+            let words = _mm256_loadu_si256(src.cast());
+            let shifted = if SHIFT {
+                let prev = _mm256_loadu_si256(src.sub(1).cast());
+                _mm256_or_si256(_mm256_sll_epi64(words, left), _mm256_srl_epi64(prev, right))
+            } else {
+                words
+            };
+            let result = _mm256_or_si256(_mm256_loadu_si256(dst), shifted);
+            _mm256_storeu_si256(dst, result);
+            if ACC {
+                full = _mm256_and_si256(full, result);
+            }
+        }
+    }
+    let mut acc = if ACC {
+        let halves = _mm_and_si128(
+            _mm256_castsi256_si128(full),
+            _mm256_extracti128_si256::<1>(full),
+        );
+        (_mm_cvtsi128_si64(halves) & _mm_extract_epi64::<1>(halves)) as u64
+    } else {
+        0
+    };
+    for d in (lo..end).rev() {
+        let mut src = bits[d - q];
+        if SHIFT {
+            src = (src << r) | (bits[d - q - 1] >> (64 - r));
+        }
+        bits[d] |= src;
+        acc &= bits[d];
     }
     acc
 }
@@ -815,6 +888,31 @@ pub fn max_reachable(weights: &[u32], cap: u32) -> u32 {
 mod kernel_tests {
     use super::*;
     use rand::{Rng, SeedableRng, rngs::StdRng};
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn avx2_word_boundaries_match_portable() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        for q in [0, 1, 3, 4, 7, 8] {
+            for r in [0, 1, 32, 63] {
+                for len in 1..=17 {
+                    let lo = q + 1;
+                    let hi = lo + len - 1;
+                    let init: Vec<_> = (0..hi + 3).map(|i| !(1u64 << (i % 64))).collect();
+                    let mut expected = init.clone();
+                    let full = shift_or_portable(&mut expected, lo, hi, q, r);
+                    let mut detect = init.clone();
+                    assert_eq!(shift_or_words::<true>(&mut detect, lo, hi, q, r), full);
+                    assert_eq!(detect, expected);
+                    let mut plain = init;
+                    assert_eq!(shift_or_words::<false>(&mut plain, lo, hi, q, r), 0);
+                    assert_eq!(plain, expected);
+                }
+            }
+        }
+    }
 
     #[test]
     fn kernel_matches_portable() {
