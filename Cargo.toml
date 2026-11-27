@@ -19,6 +19,10 @@ glidesort = "0.1.2"
 lru = "0.19.2"
 quick_cache = "0.7.0"
 sieve-cache = { version = "1.2.0", default-features = false }
+fenwick = "2.0.1"
+strsim = "0.11.1"
+rapidfuzz = "0.5.0"
+triple_accel = "0.4.0"
 
 [profile.release]
 codegen-units = 1
@@ -75,4 +79,9 @@ harness = false
 [[bench]]
 name = "stable"
 harness = false
+
+[[bench]]
+name = "cache"
+harness = false
+
 

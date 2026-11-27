@@ -43,3 +43,18 @@ Machines: Apple M4 (aarch64, NEON, 128 B lines) and Intel Core Ultra 9 275HX (x8
 Rejected in wave 2: Elastic/Funnel hashing (NEON measurement: 12 % less memory but 12.7 vs
 5.3 ns hits), generic float parsing (fast-float already in core), plain filter ports (`xorf`,
 `qfilter` cover them).
+
+## Wave 3 (ranked by evidence per effort)
+
+1. Fenwick tree with cache-conflict padding, then a wide SIMD prefix tree: up to 3× on large
+   Fenwick arrays, >10× queries and up to 4× updates vs Fenwick
+   ([algorithmica](https://en.algorithmica.org/hpc/data-structures/segment-trees/)).
+2. Interleaved bit-parallel edit distance (Myers) over many pairs: 103.6 → 37.6 ms scalar → NEON on
+   M3 Max for 200k reads ([myers-batch](https://github.com/bmouler/myers-batch)); `rapidfuzz`
+   evaluates targets one at a time.
+3. HyperLogLogLog: lossless 37 % smaller HLL sketches ([arXiv 2205.11327](https://arxiv.org/html/2205.11327v1)).
+4. NEON rank (BiRank: inline metadata + prefetch, ≈1.5× then ≈2×; `quadrank` is AVX2-only).
+5. CSR SpMV with row interleaving + gather prefetch (1.8× avg vs MKL, Zhao et al.).
+
+Rejected in wave 3: Aho-Corasick/Teddy and JSON/CSV (incumbents saturated), FFT (`rustfft`
+already fuses), k-d tree layout (`kiddo` already Eytzinger + SIMD).

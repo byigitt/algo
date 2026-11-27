@@ -25,6 +25,7 @@ running concurrently (≈ ±10–15 % noise); ratios are against a baseline meas
 | `stable` | 1e7 reversed with ties | std / glidesort ≈ 10 ns/el | tie-aware run detection, 1.3 | 7.7× | 0 heap bytes |
 | `topk` | 100 smallest of 1e7 u32, O(k) memory | best of `BinaryHeap` / itertools 2550 µs | NEON block-min skip + compaction into 4k buffer, 506 µs | 5.0× (17× vs copy + select) | 4·(4k+128) B, input untouched |
 | `topk` | 1e5 smallest of descending 1e7 | itertools 22.6 ms | + sampled warm-start threshold, 1.0 ms | 22× | idem |
+| `cache` | SIEVE cache u64→u64, Zipf 0.8, 1e6 entries | `lru` 74.8 ns/op, 68–77 B/entry | 3-byte linked queue + keyless cuckoo index (NEON tag compare), 25.7 | 2.9× (hit ratio 0.54 vs 0.50) | 23.7 B/entry |
 | `dp` | subset-sum reachability, n=200, C=1e7 | u64 shift-OR bitset 6.25 ms | live prefix + saturated-block skip, 81.5 µs | 77× (636× vs byte DP) | 8× smaller than byte DP |
 | `graph` | BFS, RMAT scale 20 | queue BFS 56 ms | direction-optimizing + n/64 floor, 9 ms | 6.2× (15–17× with degree relabel) | bitsets n/8 |
 | `sssp` | integer SSSP, 1e6 nodes, w ≤ 1000 (x86) | `BinaryHeap` Dijkstra 180 ns/edge | Dial with block-pooled buckets, 47 ns/edge | 3.8× | queue 16.8 → 2.7 MB |
@@ -42,10 +43,15 @@ Notable findings:
   before going bottom-up removes the regression.
 - The subset-sum wins come from skipping work, not codegen; with no saturation (residue
   adversary) the gain over a plain bitset is 1.03×.
+- `sieve-cache` 1.2.0 is not SIEVE: `evict` uses `swap_remove`, moving the newest entry into the
+  victim's slot where the hand looks next (`src/lib.rs` lines 712–745). Its hit ratio equals
+  LRU's (0.248 vs true SIEVE 0.321, Zipf 0.8, 1e5 entries; [`docs/results/cache.md`](docs/results/cache.md)).
+- For k smallest, descending input is the hard case, not ascending; a sampled warm-start
+  threshold turns it from 11–15 ms into 0.6–1.0 ms at 1e7.
 
 ## Running
 
 ```sh
 cargo test --release --lib
-cargo bench --bench <search|scan|dp|graph|sssp|sets|dsu> -- --warm-up-time 1 --measurement-time 3
+cargo bench --bench <search|interp|scan|codec|sort|stable|topk|cache|dp|graph|sssp|sets|dsu> -- --warm-up-time 1 --measurement-time 3
 ```
