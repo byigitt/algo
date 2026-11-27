@@ -19,6 +19,8 @@ running concurrently (≈ ±10–15 % noise); ratios are against a baseline meas
 | `scan` | stream compaction (filter → offsets) | two-pass 1.95 Gv/s | fused NEON, 6.4 Gv/s | 3.3× | no offsets array |
 | `codec` | StreamVByte decode, plain u32 | `svb` crate 12–22 GB/s | integer-side offsets + NEON shuffle, 30–45 GB/s | 1.6–3.6× | 1.25–2.6 B/int |
 | `codec` | sum of a sorted compressed list, n=1e7 | `svb` + prefix sum to `Vec` 0.34–0.53 ns/int | fused delta decode → consumer, 0.18–0.28 | 1.6–2.4× | 40 MB temporary → 0 B |
+| `sort` | u32 uniform 1e7, in place (< 200 KiB extra) | `sort_unstable` 20.8 ns/el | sample-guided MSD radix + 4096-key finishing buffer, 4.0 | 5.2× | no O(n) buffer |
+| `sort` | u64 uniform 1e7, O(n) buffer allowed | voracious 7.3 ns/el, radsort 9.6 | diverting LSD on `key − min`, varying bits only, 3.4 | 2.2× vs voracious | n keys + < 96 KiB |
 | `dp` | subset-sum reachability, n=200, C=1e7 | u64 shift-OR bitset 6.25 ms | live prefix + saturated-block skip, 81.5 µs | 77× (636× vs byte DP) | 8× smaller than byte DP |
 | `graph` | BFS, RMAT scale 20 | queue BFS 56 ms | direction-optimizing + n/64 floor, 9 ms | 6.2× (15–17× with degree relabel) | bitsets n/8 |
 | `sssp` | integer SSSP, 1e6 nodes, w ≤ 1000 (x86) | `BinaryHeap` Dijkstra 180 ns/edge | Dial with block-pooled buckets, 47 ns/edge | 3.8× | queue 16.8 → 2.7 MB |

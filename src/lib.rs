@@ -8,4 +8,5 @@ pub mod sssp;
 pub mod sets;
 pub mod dsu;
 pub mod interp;
+pub mod sort;
 pub mod codec;

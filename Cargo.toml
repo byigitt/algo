@@ -14,6 +14,8 @@ rdst = { version = "0.20.14", default-features = false }
 voracious_radix_sort = "2.1.1"
 svb = { version = "0.3.1", features = ["simd-auto"] }
 bitpacking = "0.9.3"
+itertools = "0.14"
+glidesort = "0.1.2"
 
 [profile.release]
 codegen-units = 1
@@ -58,4 +60,9 @@ harness = false
 [[bench]]
 name = "codec"
 harness = false
+
+[[bench]]
+name = "sort"
+harness = false
+
 
