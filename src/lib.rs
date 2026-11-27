@@ -18,4 +18,5 @@ pub mod cache;
 pub mod fenwick;
 pub mod edit;
 pub mod hll;
+pub mod lcedit;
 pub mod predict;
