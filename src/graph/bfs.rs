@@ -134,10 +134,10 @@ pub fn bfs_direction_optimizing(g: &Csr, src: u32) -> Vec<u32> {
 /// Direction-optimizing BFS with explicit thresholds.
 ///
 /// - Top-down levels expand a frontier array into a second one (swapped per
-///   level). Until the first bottom-up level they test `dist`; that switch
-///   builds a visited bitset from `dist`, with zero-degree vertices folded in
-///   so bottom-up never visits them (their distance stays UNREACHED), and
-///   later top-down levels test and update that bitset.
+///   level). If a single hub can exceed the bottom-up floor, top-down tests
+///   a visited bitset from the start. Otherwise it tests `dist` until the
+///   first switch. Bottom-up folds zero-degree vertices into the bitset
+///   (their distances stay UNREACHED).
 /// - Bottom-up levels iterate the set bits of `!visited` word by word
 ///   (`trailing_zeros`), so finished regions cost one load per 64 vertices,
 ///   and stop each vertex's scan at the first neighbor in the frontier bitmap.
@@ -174,13 +174,18 @@ fn direction_optimizing(g: &Csr, src: u32, p: DoParams, mut trace: Option<&mut V
     let mut queue = vec![0u32; n];
     let mut next = vec![0u32; n];
     let mut q_len = 1;
-    // Visited set and frontier bitmaps of the bottom-up levels, allocated on
-    // the first bottom-up switch. Until then top-down levels test and write
-    // only `dist`; from then on they keep `visited` up to date too.
+    // An empty visited set selects the distance-only top-down kernel.
+    // The frontier bitmaps are needed only at the first bottom-up switch.
     let mut visited: Vec<u64> = Vec::new();
     let mut front: Vec<u64> = Vec::new();
     let mut nextb: Vec<u64> = Vec::new();
 
+    if max_deg > floor {
+        // A single hub can span the bottom-up floor. Its neighbors scatter
+        // across dist, so use the more compact visited array from the start.
+        visited.resize(words, 0);
+        set_bit(&mut visited, src);
+    }
     dist[src as usize] = 0;
     queue[0] = src;
     // Arcs incident to unvisited vertices or to the current frontier. Exact
@@ -217,10 +222,15 @@ fn direction_optimizing(g: &Csr, src: u32, p: DoParams, mut trace: Option<&mut V
             if switch {
                 // Queue → bitmap.
                 if front.is_empty() {
-                    visited = vec![0u64; words];
+                    let tracked = !visited.is_empty();
+                    visited.resize(words, 0);
                     front = vec![0u64; words];
                     nextb = vec![0u64; words];
-                    init_visited(&mut visited, &dist, offsets);
+                    if tracked {
+                        init_visited::<true>(&mut visited, &dist, offsets);
+                    } else {
+                        init_visited::<false>(&mut visited, &dist, offsets);
+                    }
                 } else {
                     front.fill(0);
                 }
@@ -288,8 +298,7 @@ fn direction_optimizing(g: &Csr, src: u32, p: DoParams, mut trace: Option<&mut V
 }
 
 /// Expands the frontier `queue` (one level), writing the next frontier to
-/// the front of `next`. Returns the next frontier size. Used until the first
-/// bottom-up level.
+/// the front of `next`. Returns the next frontier size.
 ///
 /// The loop is the plain `dist`-testing queue loop, which on the grid on x86
 /// (Intel Core Ultra 9 275HX) ran faster than each of these, measured
@@ -315,10 +324,7 @@ fn top_down_level(g: &Csr, queue: &[u32], next: &mut [u32], dist: &mut [u32], le
     k
 }
 
-/// [`top_down_level`] testing and updating the `visited` bitset, used after
-/// a bottom-up phase (`visited` must stay exact for later bottom-up levels).
-/// By then most tests hit visited vertices scattered over the graph, and
-/// the n/8-byte bitset stays in cache where the 4n-byte `dist` does not.
+/// [`top_down_level`] using the smaller visited bitset for random probes.
 #[inline(never)]
 fn top_down_level_bitset(
     g: &Csr,
@@ -353,21 +359,20 @@ fn open_arcs(offsets: &[u32], dist: &[u32], level: u32) -> u64 {
         .sum()
 }
 
-/// Builds the visited set on the first bottom-up switch from `dist` (all
-/// top-down levels so far wrote only `dist`). Zero-degree vertices and the
-/// padding bits past n count as visited too, so `!visited` never yields them
-/// (their distance stays UNREACHED).
+/// At the first switch, fold zero-degree vertices and padding into the
+/// visited set. Reconstruct earlier visits from `dist` only if top-down
+/// traversed without a bitset.
 ///
 /// The flags go to bytes first, then each 8 bytes are packed into 8 bits by
 /// one multiply. Packing bit by bit (`bits |= flag << i`) took 1.2–3 ms per
 /// BFS on RMAT/ER on x86 (n = 2^20); this takes 0.3–0.4 ms.
 #[inline(never)]
-fn init_visited(visited: &mut [u64], dist: &[u32], offsets: &[u32]) {
+fn init_visited<const TRACKED: bool>(visited: &mut [u64], dist: &[u32], offsets: &[u32]) {
     for (w, (word, d)) in visited.iter_mut().zip(dist.chunks(64)).enumerate() {
         let o = &offsets[w * 64..=w * 64 + d.len()];
         let mut flags = [0u8; 64];
         for ((f, &x), pair) in flags.iter_mut().zip(d).zip(o.windows(2)) {
-            *f = u8::from(x != UNREACHED) | u8::from(pair[0] == pair[1]);
+            *f = u8::from(!TRACKED && x != UNREACHED) | u8::from(pair[0] == pair[1]);
         }
         let mut bits = if d.len() < 64 { !0u64 << d.len() } else { 0 };
         for (j, b) in flags.as_chunks::<8>().0.iter().enumerate() {
@@ -376,7 +381,7 @@ fn init_visited(visited: &mut [u64], dist: &[u32], offsets: &[u32]) {
             let x = u64::from_le_bytes(*b);
             bits |= (x.wrapping_mul(0x0102_0408_1020_4080) >> 56) << (8 * j);
         }
-        *word = bits;
+        *word |= bits;
     }
 }
 

@@ -1,7 +1,7 @@
 //! Block kernels over 64-element blocks: the minimum key of a block (the
 //! skip test) and compaction of the keys `<= lim` into the candidate buffer.
 //! Each kernel has a portable (auto-vectorized / branchless scalar) form and a
-//! NEON form; `SIMD = true` selects NEON on aarch64 and is ignored elsewhere.
+//! SIMD form; `SIMD = true` selects NEON on aarch64 or AVX2 when available.
 
 use super::Key;
 
@@ -18,6 +18,11 @@ pub fn min64<T: Key, const SIMD: bool>(block: &[T]) -> u32 {
         // blocks); NEON is mandatory on aarch64.
         return unsafe { neon::min64(block.as_ptr()) };
     }
+    #[cfg(target_arch = "x86_64")]
+    if SIMD && is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected above.
+        return unsafe { super::avx2::min64(block.first_chunk().unwrap()) };
+    }
     block[..BLOCK].iter().fold(u32::MAX, |m, x| m.min(x.key()))
 }
 
@@ -25,6 +30,11 @@ pub fn min64<T: Key, const SIMD: bool>(block: &[T]) -> u32 {
 /// is `<= lim`, or `len` if there is none. `len` must be a multiple of 64.
 #[inline(always)]
 pub fn find<T: Key, const SIMD: bool>(xs: &[T], mut i: usize, len: usize, lim: u32) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    if SIMD && is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected once for the entire search.
+        return i + unsafe { super::avx2::find::<T, false>(&xs[i..len], &[], lim) };
+    }
     while i < len {
         if min64::<T, SIMD>(&xs[i..]) <= lim {
             return i;
@@ -41,6 +51,11 @@ pub fn find<T: Key, const SIMD: bool>(xs: &[T], mut i: usize, len: usize, lim: u
 #[inline(always)]
 pub fn find2<T: Key, const SIMD: bool>(xs: &[T], a: usize, b: usize, span: usize, lim: u32) -> usize {
     let (sa, sb) = (&xs[a..a + span], &xs[b..b + span]);
+    #[cfg(target_arch = "x86_64")]
+    if SIMD && is_x86_feature_detected!("avx2") {
+        // SAFETY: both spans have the same length and AVX2 was detected.
+        return unsafe { super::avx2::find::<T, true>(sa, sb, lim) };
+    }
     let mut d = 0;
     while d < span {
         let ma = min64::<T, SIMD>(&sa[d..]);
@@ -63,6 +78,11 @@ pub fn compact64<T: Key, const SIMD: bool>(block: &[T], lim: u32, out: &mut [u32
     if SIMD {
         // SAFETY: lengths asserted above; NEON is mandatory on aarch64.
         return unsafe { neon::compact64(block.as_ptr(), lim, out.as_mut_ptr()) };
+    }
+    #[cfg(target_arch = "x86_64")]
+    if SIMD && is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected above.
+        return unsafe { super::avx2::compact(block, lim, out) };
     }
     let mut n = 0;
     for x in &block[..BLOCK] {

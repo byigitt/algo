@@ -1,5 +1,7 @@
 //! Classic algorithms re-engineered for speed and memory, each benchmarked
 //! against the Rust standard library or the best-known crate.
+#[cfg(target_arch = "x86_64")]
+mod avx2;
 pub mod search;
 pub mod scan;
 pub mod dp;

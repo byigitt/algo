@@ -13,8 +13,8 @@
 //! Layers:
 //! - [`encode`] / [`decode`] / [`encode_delta`] / [`decode_delta`]: whole
 //!   streams; NEON on aarch64 (`tbl` with a 256-entry shuffle table, 4 values
-//!   per control byte, prefix sum fused in registers for delta), scalar
-//!   elsewhere and for the tail.
+//!   per control byte, prefix sum fused in registers for delta). AVX2 CPUs
+//!   decode with `pshufb` and a fused scan. Both have scalar tails.
 //! - [`SvbList`]: the same stream plus one skip entry per [`BLOCK`] values
 //!   (last value of the block, byte offset of its data), giving
 //!   [`SvbList::for_each_block`], [`SvbList::sum`], successor queries and
@@ -22,6 +22,8 @@
 //!
 //! See `docs/results/codec.md` for measurements.
 
+#[cfg(target_arch = "x86_64")]
+mod avx2;
 mod list;
 #[cfg(target_arch = "aarch64")]
 pub mod neon;
@@ -214,8 +216,23 @@ pub(crate) fn decode_from<const DELTA: bool>(data: &[u8], out: &mut [u32], prev:
     }
     #[cfg(not(target_arch = "aarch64"))]
     {
-        decode_scalar_from::<DELTA>(data, out, prev)
+        let ctrl_len = out.len().div_ceil(4);
+        let (ctrl, body) = data.split_at(ctrl_len);
+        let (dp, last) = decode_groups::<DELTA>(ctrl, body, 0, out, prev);
+        (ctrl_len + dp, last)
     }
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn decode_groups<const DELTA: bool>(
+    ctrl: &[u8], body: &[u8], dp: usize, out: &mut [u32], prev: u32,
+) -> (usize, u32) {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected and the decoder checks every load.
+        return unsafe { avx2::decode_groups::<DELTA>(ctrl, body, dp, out, prev) };
+    }
+    decode_groups_scalar::<DELTA>(ctrl, body, dp, out, prev)
 }
 
 /// Encodes `values` (fastest variant for the target).
