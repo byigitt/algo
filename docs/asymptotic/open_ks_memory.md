@@ -16,13 +16,16 @@ Polylogarithmic Space*, SOSA 2025, arXiv:2410.22123, §5, "Improve the space com
 * **Lemma 5 (rigorous).** There is a distribution at Kolmogorov distance $\varepsilon$ in which
   every dyadic bucket deviates by at most $3.2\varepsilon/(L-5)$. So any rule that tests buckets
   one at a time, including the paper's, must resolve $\Theta(\varepsilon/L)$ per bucket. That
-  is the source of the paper's extra logarithm, and it is tight for that rule (§5a, measured in
-  Part 3).
-* **Proposition B (obstruction, restricted model).** Consider testers that see only
-  dyadic-bucket counts, each a Gaussian with the variance its memory–time budget allows.
-  In that model, memory $o(L^3)$ cannot detect a "trail" alternative. So Theorem A is optimal
-  among dyadic-counter designs. **This is not a lower bound for general streaming algorithms**;
-  whether $o(\log^3)$ words is possible remains open.
+  is the source of the paper's extra logarithm. Assuming a Gaussian heuristic that is measured
+  but not proved, it is tight for that rule (§5a, Part 3).
+* **Proposition B (obstruction, only within the idealized model $\mathcal G$).** $\mathcal G$
+  is a Gaussian path-detection model: one independent observation per dyadic node, with the
+  variance a memory–time budget allows. Inside $\mathcal G$, memory $o(L^3)$ cannot detect a
+  "trail" alternative. $\mathcal G$ does **not** describe real distributions. There the signal
+  sits on the left-sibling chain rather than on the path, siblings are coupled, and levels
+  share samples. So the optimality claim holds within $\mathcal G$ only. **This is not a lower
+  bound for streaming algorithms, not even for counter-based ones**; whether $o(\log^3)$ words
+  is possible remains open.
 * Problem #13 (two-sample version) is **not** addressed; see §7.
 
 Notation: $L=\lceil\lg(1/\varepsilon)\rceil+2$, so $2^{-L}\le\varepsilon/4$ and $2^L\le 8/\varepsilon$.
@@ -36,8 +39,22 @@ Notation: $L=\lceil\lg(1/\varepsilon)\rceil+2$, so $2^{-L}\le\varepsilon/4$ and 
   paper itself and the older $\Theta(1/\varepsilon)$-space work it cites (Lall 2015;
   Cardoso–Galeno 2023). It also finds the discrete-distribution streaming testers (Roy–Vasudev
   2023; Diakonikolas et al. 2019), which concern total variation distance.
-* Conclusion: no improvement of the $\log^4$ bound is known to me. "Not found" is not proof of
-  openness.
+* Conclusion: no improvement of the $\log^4$ bound is known to me, and an independent novelty
+  check found no prior or later $O(\log^3)$-word result with $O(\varepsilon^{-2})$ samples.
+  "Not found" is not proof of openness.
+
+**Contrast with nearby results.** None of these gives Theorem A.
+
+* **Lebeda–Tětek's own remark:** $O(1)$ space is possible at
+  $O(\mathrm{polylog}(1/\varepsilon)/\varepsilon^2)$ samples. Theorem A keeps the optimal
+  $O(\varepsilon^{-2})$.
+* **Diakonikolas–Gouleakis–Kane–Rao (COLT'19) and Berg–Ordentlich–Shayevitz (COLT'22):**
+  memory–sample tradeoffs for discrete distributions under total variation distance. These are
+  a different distance and a different resource regime. Under TV, polylog space is impossible
+  at optimal samples.
+* **Quantile sketches** (e.g. Lall 2015, built on $\varepsilon$-approximate quantile
+  summaries): they estimate the KS statistic but need $\mathrm{poly}(1/\varepsilon)$, in fact
+  $\Omega(1/\varepsilon)$, space.
 
 ## 2. Model and statement
 
@@ -277,7 +294,8 @@ With counters, a fine-level bucket has noise $\sigma\approx\varepsilon/\sqrt{CB}
 over the $\asymp1/\varepsilon$ null buckets is about $\sigma\sqrt{2\ln(1/\varepsilon)}$. Detecting
 $\Theta(\varepsilon/L)$ above that maximum needs $B=\Omega(L^3/C)$. The Gaussian-approximation
 step is heuristic: **[NOT PROVED]**, but Part 3 measures it ($B^{\rm bucket}_{\min}/L^3$ is
-about constant on `trail`). The paper's $L^4$ is thus tight for its own decision rule. PST
+about constant on `trail`). Assuming this Gaussian heuristic, the paper's $L^4$ is tight for
+its own decision rule. PST
 avoids the problem because the $\Theta(L)$ chain deviations of size $\varepsilon/L$ add up
 inside one prefix sum.
 
@@ -302,7 +320,7 @@ Lemma 5's trail is the distributional counterpart: $O(\varepsilon/L)$ per scale 
 path, decaying away from it.
 
 **Proposition B.** In $\mathcal G$, if $\mu_j^2\le\eta:=0.1$ for all $j$, then every test has
-$\Pr_{H_0}[\text{rej}]+\Pr_{H_1}[\text{acc}]\ge0.83$.
+$\Pr_{H_0}[\text{rej}]+\Pr_{H_1}[\text{acc}]\ge0.82$.
 
 *Proof.* This is the second-moment method, as in Arias-Castro–Candès–Helgason–Zeitouni,
 *Searching for a trail of evidence in a maze* (Ann. Stat. 2008).
@@ -312,8 +330,9 @@ $\Pr_{H_0}[\text{rej}]+\Pr_{H_1}[\text{acc}]\ge0.83$.
 * Hence $\mathbb E_0\Lambda^2=\mathbb E_{\lambda,\lambda'}\exp(\sum_{j\le K}\mu_j^2)$, where
   $K$ is the depth of the last common node.
 * $\Pr[K\ge k]=2^{-k}$. Truncating at depth $L$ only lowers the sum, so
-  $\mathbb E_0\Lambda^2\le\sum_{k\ge0}2^{-k-1}e^{\eta k}=1/(2-e^\eta)<1.117$.
-* Therefore $\mathrm{TV}\le\tfrac12\sqrt{\chi^2}\le\tfrac12\sqrt{0.117}<0.171$. $\square$
+  $\mathbb E_0\Lambda^2\le\sum_{k\ge0}2^{-k-1}e^{\eta k}=1/(2-e^\eta)=1.11753\ldots$
+* Therefore $\mathrm{TV}\le\tfrac12\sqrt{\chi^2}\le\tfrac12\sqrt{0.11754}<0.1715$, and the error
+  sum is at least $1-\mathrm{TV}>0.82$. $\square$
 
 **Corollary (model-restricted).** Let the fine levels be $\mathcal F$, with
 $|\mathcal F|\ge L-2\lg L$. Choose $\mu_j=\sqrt\eta$ on the fine levels and $\mu_j=0$ on the
@@ -322,8 +341,12 @@ $$\sqrt{\eta}\sum_{j\in\mathcal F}\sigma_j\ \ge\ \sqrt{\eta/C}\;\varepsilon\sum_
 by convexity of $x\mapsto x^{-1/2}$. So if $M<(\eta/C)|\mathcal F|^3=\Theta(L^3)$, an
 undetectable alternative has signal at least $\varepsilon$.
 
-In words: a tester whose information is per-level dyadic counts, with independent per-node
-noise, needs $\Omega(L^3)$ words at $O(\varepsilon^{-2})$ samples. PST meets this bound.
+In words: **within $\mathcal G$**, a tester needs $\Omega(L^3)$ words at $O(\varepsilon^{-2})$
+samples, and PST's $L^3$ meets this. $\mathcal G$ is not a faithful model of real
+distributions. Its signal is on root-to-leaf path nodes, whereas a real deviation shows up on
+the left-sibling chain with coupled siblings. $\mathcal G$ also treats levels as independent,
+while real levels share samples. So this is evidence, not a lower bound for counter
+algorithms.
 
 **What this does not prove.**
 
@@ -381,6 +404,9 @@ pending values. Trials are 400 null and 200 per alternative; for $L=12$, 100 and
 | 10 | 12 | 64 | 958 | .92/.50/.68/.54/.52 | .64/1.0/1.0/.70/.38 |
 | 10 | 12 | 256 | 2814 | .98/.88/.90/.88/.90 | .44/1.0/1.0/.66/.10 |
 
+Note: the row $L=8$, $B=256=2^L$ is all-coarse. Every level keeps all its counters for the
+whole stream, with no batching, so that row is the unbatched reference configuration.
+
 On `trail`, the per-bucket rule stays at power 0.1–0.5 for every $B\le256$. At these $n$, its
 power does not grow with $B$: the coarse-level noise caps it. The path rule reaches about 0.9
 on every alternative at $B=256\approx2L^2$. At $L=12$ that takes 2814 measured words, within
@@ -430,4 +456,12 @@ every chain bucket, and I have no analysis of that. No claim is made.
   $\mathcal G$).
 * **Unproven:** the transfer of Proposition B to actual counter algorithms (§5 item 1), and
   any general lower bound.
-* **Measured only:** the finite-size power numbers in §6.
+* **Measured only:** the finite-size power numbers in §6, and the Gaussian heuristic behind
+  "$L^4$ is tight for the paper's rule" (§5a).
+
+**Final verdict: NEW RESULT.** Kolmogorov identity testing in one pass with
+$O(\varepsilon^{-2}\log(1/\delta))$ samples and $O(\log^3(1/\varepsilon))$ words, improving
+Lebeda–Tětek's $O(\log^4)$ (Theorem A, proved; independent review found no P0/P1 issues,
+confidence 0.85). Lemma 5 explains the paper's extra logarithm. The matching $\Omega(L^3)$
+holds only inside the idealized model $\mathcal G$. The general memory lower bound and problem
+#13 remain open.

@@ -68,7 +68,7 @@ impl Dev {
         let y = match alt {
             Alt::Boundary => 0.5,
             // run-free centre: bit pairs 01/10 chosen at random, so y is at distance
-            // >= 2^-j / 4 from every level-j dyadic point (for j below 2 * 26).
+            // >= 2^-(j+3) from every level-j dyadic point (for j below 2 * 26).
             Alt::Trail => {
                 let mut y = 0.0;
                 let mut w = 0.25;
