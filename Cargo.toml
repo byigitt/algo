@@ -7,6 +7,7 @@ edition = "2024"
 
 [dev-dependencies]
 criterion = "0.7"
+petgraph = { version = "0.8.3", default-features = false }
 rand = "0.9"
 
 [profile.release]
@@ -36,3 +37,12 @@ harness = false
 [[bench]]
 name = "sssp"
 harness = false
+
+[[bench]]
+name = "sets"
+harness = false
+
+[[bench]]
+name = "dsu"
+harness = false
+

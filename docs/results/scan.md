@@ -88,7 +88,7 @@ The AVX2 path was not benchmarked; x86 numbers still need a native machine.
 
 ### Lemire's published code has a carry bug
 
-The post computes `prev = dup(ps[3])` and then `add = ext(prev, ps, 3)`. Lane 0 of `add` therefore receives the new block total instead of the incoming carry, which corrupts the first 4 values of every 16 after the first block. We caught it on the first randomized test. The fix is to compute `add` from the incoming `prev` before updating it. With the fix, the kernel reproduces the post's ~2× over scalar (7.7 vs 3.9 Gv/s here, 8.9 vs 3.9 on his 4.5 GHz run).
+The post computes `prev = dup(ps[3])` and then `add = ext(prev, ps, 3)`. Lane 0 of `add` therefore receives the new block total instead of the incoming carry, which corrupts the first 4 values of every 16-value block (the first block included). Re-checked against the code in the post on 2026-11-27. We caught it on the first randomized test. The fix is to compute `add` from the incoming `prev` before updating it. With the fix, the kernel reproduces the post's ~2× over scalar (7.7 vs 3.9 Gv/s here, 8.9 vs 3.9 on his 4.5 GHz run).
 
 ### The scalar loop is not auto-vectorized
 

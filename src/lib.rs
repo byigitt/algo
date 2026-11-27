@@ -5,3 +5,5 @@ pub mod scan;
 pub mod dp;
 pub mod graph;
 pub mod sssp;
+pub mod sets;
+pub mod dsu;
