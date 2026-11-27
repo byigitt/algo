@@ -109,3 +109,7 @@ path = "examples/hashing_sim.rs"
 [[example]]
 name = "learned_sort_sim"
 path = "examples/learned_sort_sim.rs"
+
+[[example]]
+name = "sort_collisions_sim"
+path = "examples/sort_collisions_sim.rs"
