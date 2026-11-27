@@ -19,9 +19,13 @@
 //!   table-shuffle compaction, SIMD galloping (Lemire–Boytsov–Kurz), a
 //!   bitonic merge network with fused dedup for union, block-skip copy for
 //!   skewed union/difference, two-stream interleaving, and vector dedup;
+//! - AVX2 (x86_64): 8×8 block compares, 16-value probes, bitonic union and
+//!   in-place vector dedup, with a common lane-permutation table;
 //! - [`intersect`], [`intersect_count`], [`union`], [`difference`],
 //!   [`dedup_sorted`]: the fastest variant for the target and size ratio.
 
+#[cfg(target_arch = "x86_64")]
+mod avx2;
 #[cfg(target_arch = "aarch64")]
 pub mod neon;
 
@@ -265,7 +269,7 @@ pub fn union_gallop(a: &[u32], b: &[u32], out: &mut [u32]) -> usize {
 
 /// Sorted merge with dedup of `x` and `y` into `out[k..]`, where `last` is
 /// the last value already written (`u64::MAX` if none). Shared SIMD tail.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 pub(crate) fn union_tail(x: &[u32], y: &[u32], out: &mut [u32], mut k: usize, mut last: u64) -> usize {
     let (mut i, mut j) = (0, 0);
     while i < x.len() && j < y.len() {
@@ -429,6 +433,11 @@ pub(crate) fn dedup_branchless_from(d: &mut [u32], r: usize, mut w: usize, mut l
 
 /// `a ∩ b` into `out`; returns the count.
 pub fn intersect(a: &[u32], b: &[u32], out: &mut [u32]) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected above.
+        return unsafe { avx2::intersect(a, b, out) };
+    }
     #[cfg(target_arch = "aarch64")]
     {
         neon::intersect(a, b, out)
@@ -446,6 +455,11 @@ pub fn intersect(a: &[u32], b: &[u32], out: &mut [u32]) -> usize {
 
 /// `|a ∩ b|`.
 pub fn intersect_count(a: &[u32], b: &[u32]) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected above.
+        return unsafe { avx2::count(a, b) };
+    }
     #[cfg(target_arch = "aarch64")]
     {
         neon::intersect_count(a, b)
@@ -463,6 +477,11 @@ pub fn intersect_count(a: &[u32], b: &[u32]) -> usize {
 
 /// `a ∪ b` (deduplicated, sorted) into `out`; returns the count.
 pub fn union(a: &[u32], b: &[u32], out: &mut [u32]) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected above.
+        return unsafe { avx2::dispatch_union(a, b, out) };
+    }
     #[cfg(target_arch = "aarch64")]
     {
         neon::union(a, b, out)
@@ -480,6 +499,11 @@ pub fn union(a: &[u32], b: &[u32], out: &mut [u32]) -> usize {
 
 /// `a \ b` into `out`; returns the count.
 pub fn difference(a: &[u32], b: &[u32], out: &mut [u32]) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected above.
+        return unsafe { avx2::dispatch_difference(a, b, out) };
+    }
     #[cfg(target_arch = "aarch64")]
     {
         neon::difference(a, b, out)
@@ -498,6 +522,11 @@ pub fn difference(a: &[u32], b: &[u32], out: &mut [u32]) -> usize {
 /// In-place dedup of a non-decreasing slice; returns the new length
 /// (`d[..len]` holds the distinct values, `d[len..]` is unspecified).
 pub fn dedup_sorted(d: &mut [u32]) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 was detected above.
+        return unsafe { avx2::dedup(d) };
+    }
     #[cfg(target_arch = "aarch64")]
     {
         neon::dedup(d)

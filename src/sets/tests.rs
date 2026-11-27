@@ -279,3 +279,30 @@ fn sets_short_output_panics() {
     let a: Vec<u32> = (0..10).collect();
     union(&a, &a, &mut [0; 10]);
 }
+
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn avx2_masks_match_scalar() {
+    if !is_x86_feature_detected!("avx2") {
+        return;
+    }
+    let a: Vec<_> = (0..16).map(|i| 0x8000_0000 + 2 * i).collect();
+    for mask in 0..256 {
+        // Exercise every eight-lane keep mask and its complement with exact
+        // output capacities, including the join between the two vectors.
+        let b: Vec<_> = a.iter().enumerate()
+            .map(|(i, &x)| x + ((mask >> (i % 8)) & 1))
+            .collect();
+        check_pair(&a, &b);
+        let mut dup = a.clone();
+        for i in 1..dup.len() {
+            if mask & (1 << (i % 8)) != 0 {
+                dup[i] = dup[i - 1];
+            }
+        }
+        let mut expected = dup.clone();
+        let n = dedup_branchless(&mut expected);
+        let m = dedup_sorted(&mut dup);
+        assert_eq!(&dup[..m], &expected[..n]);
+    }
+}
