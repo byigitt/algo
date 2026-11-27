@@ -90,4 +90,7 @@ harness = false
 name = "fenwick"
 harness = false
 
+[[bench]]
+name = "edit"
+harness = false
 

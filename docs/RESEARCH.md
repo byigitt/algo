@@ -58,3 +58,31 @@ Rejected in wave 2: Elastic/Funnel hashing (NEON measurement: 12 % less memory b
 
 Rejected in wave 3: Aho-Corasick/Teddy and JSON/CSV (incumbents saturated), FFT (`rustfft`
 already fuses), k-d tree layout (`kiddo` already Eytzinger + SIMD).
+
+## Asymptotic track (literature survey 2026-11-27)
+
+Goal changed to asymptotic (bound-level) improvements. Survey filter: provably better bound,
+implementable in days, gap visible at n ≤ 1e9 on a laptop.
+
+Chosen (bound → experiment):
+
+- Open addressing at load 1−δ: linear probing insert Θ(x²) (x = 1/δ) → graveyard hashing
+  O(x) expected amortized ([Bender–Kuszmaul–Kuszmaul FOCS'21](https://arxiv.org/abs/2107.01250));
+  uniform probing worst-op Θ(1/δ) → elastic O(log 1/δ), funnel Θ(log² 1/δ)
+  ([Farach-Colton–Krapivin–Kuszmaul](https://arxiv.org/abs/2501.02305)). Experiment: probes vs x.
+- Edit distance: O(n²/w) bit-parallel → O(n + k²) with LCE (Landau–Vishkin; deterministic
+  version via suffix-array LCE, [Ding et al. ESA'23](https://arxiv.org/abs/2306.17461)).
+  Experiment: time vs n at fixed k, and vs k at fixed n.
+- Prediction-augmented search and sort: O(log n) → O(log(1+η)) search with worst case
+  O(log n) ([Dinitz et al. 2024](https://arxiv.org/abs/2411.16030)); sorting O(n log n) →
+  O(Σ log(2+η_i)) ([Bai–Coester NeurIPS'23](https://papers.neurips.cc/paper_files/paper/2023/file/544696ef4847c903376ed6ec58f3a703-Paper-Conference.pdf)).
+  Transplant: our interpolation/radix-table predictors as the prediction source.
+
+Rejected for this track (no laptop-scale crossover or weeks of work): Duan SSSP (Dijkstra 3–4×
+faster up to 1e7; fitted crossover > 1e67), negative-weight SSSP (BNW, Fineman), almost-linear
+max flow, Williams APSP, Thorup undirected SSSP, Han–Thorup integer sort (fixed-width radix is
+already linear), optimal-redundancy dictionaries, iceberg hashing (needs AVX-512 / page model).
+
+Open gaps noted by the survey (research-level, no proof attempted yet): graveyard technique for
+quotient filters; interlinear probing O(x log x) vs Ω(x√log x); time-optimal Double-Hoover
+sorting with one-sided-error comparators; PCF learned sort beyond bounded densities.
