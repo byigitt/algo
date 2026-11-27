@@ -17,6 +17,8 @@ running concurrently (≈ ±10–15 % noise); ratios are against a baseline meas
 | `interp` | lower bound in place, lognormal u32 2^24 | `partition_point` 244 ns | exponent-bucketed radix + guarded SIP, 18 ns | 13× | ≤ 6.25 %; paper's SIP is 3800× slower here |
 | `scan` | inclusive prefix sum u32, 2^20 | scalar 3.95 Gv/s | NEON + scalar streams in one loop, 10.5 Gv/s | 2.7× (1.37× over Lemire 2026) | 0 |
 | `scan` | stream compaction (filter → offsets) | two-pass 1.95 Gv/s | fused NEON, 6.4 Gv/s | 3.3× | no offsets array |
+| `codec` | StreamVByte decode, plain u32 | `svb` crate 12–22 GB/s | integer-side offsets + NEON shuffle, 30–45 GB/s | 1.6–3.6× | 1.25–2.6 B/int |
+| `codec` | sum of a sorted compressed list, n=1e7 | `svb` + prefix sum to `Vec` 0.34–0.53 ns/int | fused delta decode → consumer, 0.18–0.28 | 1.6–2.4× | 40 MB temporary → 0 B |
 | `dp` | subset-sum reachability, n=200, C=1e7 | u64 shift-OR bitset 6.25 ms | live prefix + saturated-block skip, 81.5 µs | 77× (636× vs byte DP) | 8× smaller than byte DP |
 | `graph` | BFS, RMAT scale 20 | queue BFS 56 ms | direction-optimizing + n/64 floor, 9 ms | 6.2× (15–17× with degree relabel) | bitsets n/8 |
 | `sssp` | integer SSSP, 1e6 nodes, w ≤ 1000 (x86) | `BinaryHeap` Dijkstra 180 ns/edge | Dial with block-pooled buckets, 47 ns/edge | 3.8× | queue 16.8 → 2.7 MB |
