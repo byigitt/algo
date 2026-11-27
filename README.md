@@ -65,6 +65,7 @@ sweeps ([`docs/asymptotic/`](docs/asymptotic/)); survey and rejections in
 | `predict` search | O(log n) → O(1 + log(1+η)) | 2.03·log₂(1+η) + 2.6 comparisons, flat in n | 8–11× `partition_point` at 2^26; ties `interp` |
 | `predict` sort | O(n log n) → O(Σ log(2+η_i)) | 5.96 vs 10–24 comparisons/key | radix sort wins on integers at every size |
 | theory | Bai–Coester §5: time-optimal sorting with predictions | Tower-Hoover: expected O(Σ log(min(ηˡ,ηʳ)+2)) time, proof reviewed (no fatal gap) | the bound already follows from van der Hoog–Rotenberg–Rutschmann 2026 + Bădoiu et al. 2007 by a short reduction; Tower-Hoover is a simpler direct algorithm, not a new bound |
+| theory | graveyard tombstones for quotient filters, O(x) at load 1−1/x | already proved for RSQF by ZombieHT (SIGMOD'25); simulation slope 1.01 vs 1.93 for backward-shift deletes | known; side results: Ω(x²) walk-back for offset-free filters (sketch), anchored tombstones giving O(x) in 3 bits/slot (one unproven moment assumption) |
 
 ## Running
 

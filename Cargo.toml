@@ -101,3 +101,7 @@ harness = false
 [[example]]
 name = "theory_sim"
 path = "examples/theory_sim.rs"
+
+[[example]]
+name = "hashing_sim"
+path = "examples/hashing_sim.rs"
