@@ -21,6 +21,8 @@ running concurrently (≈ ±10–15 % noise); ratios are against a baseline meas
 | `codec` | sum of a sorted compressed list, n=1e7 | `svb` + prefix sum to `Vec` 0.34–0.53 ns/int | fused delta decode → consumer, 0.18–0.28 | 1.6–2.4× | 40 MB temporary → 0 B |
 | `sort` | u32 uniform 1e7, in place (< 200 KiB extra) | `sort_unstable` 20.8 ns/el | sample-guided MSD radix + 4096-key finishing buffer, 4.0 | 5.2× | no O(n) buffer |
 | `sort` | u64 uniform 1e7, O(n) buffer allowed | voracious 7.3 ns/el, radsort 9.6 | diverting LSD on `key − min`, varying bits only, 3.4 | 2.2× vs voracious | n keys + < 96 KiB |
+| `topk` | 100 smallest of 1e7 u32, O(k) memory | best of `BinaryHeap` / itertools 2550 µs | NEON block-min skip + compaction into 4k buffer, 506 µs | 5.0× (17× vs copy + select) | 4·(4k+128) B, input untouched |
+| `topk` | 1e5 smallest of descending 1e7 | itertools 22.6 ms | + sampled warm-start threshold, 1.0 ms | 22× | idem |
 | `dp` | subset-sum reachability, n=200, C=1e7 | u64 shift-OR bitset 6.25 ms | live prefix + saturated-block skip, 81.5 µs | 77× (636× vs byte DP) | 8× smaller than byte DP |
 | `graph` | BFS, RMAT scale 20 | queue BFS 56 ms | direction-optimizing + n/64 floor, 9 ms | 6.2× (15–17× with degree relabel) | bitsets n/8 |
 | `sssp` | integer SSSP, 1e6 nodes, w ≤ 1000 (x86) | `BinaryHeap` Dijkstra 180 ns/edge | Dial with block-pooled buckets, 47 ns/edge | 3.8× | queue 16.8 → 2.7 MB |

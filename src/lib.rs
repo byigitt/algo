@@ -10,3 +10,4 @@ pub mod dsu;
 pub mod interp;
 pub mod sort;
 pub mod codec;
+pub mod topk;

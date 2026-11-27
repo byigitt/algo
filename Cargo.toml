@@ -65,4 +65,7 @@ harness = false
 name = "sort"
 harness = false
 
+[[bench]]
+name = "topk"
+harness = false
 
