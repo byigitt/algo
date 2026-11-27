@@ -13,3 +13,4 @@ pub mod codec;
 pub mod topk;
 pub mod stable;
 pub mod cache;
+pub mod fenwick;

@@ -26,6 +26,7 @@ running concurrently (≈ ±10–15 % noise); ratios are against a baseline meas
 | `topk` | 100 smallest of 1e7 u32, O(k) memory | best of `BinaryHeap` / itertools 2550 µs | NEON block-min skip + compaction into 4k buffer, 506 µs | 5.0× (17× vs copy + select) | 4·(4k+128) B, input untouched |
 | `topk` | 1e5 smallest of descending 1e7 | itertools 22.6 ms | + sampled warm-start threshold, 1.0 ms | 22× | idem |
 | `cache` | SIEVE cache u64→u64, Zipf 0.8, 1e6 entries | `lru` 74.8 ns/op, 68–77 B/entry | 3-byte linked queue + keyless cuckoo index (NEON tag compare), 25.7 | 2.9× (hit ratio 0.54 vs 0.50) | 23.7 B/entry |
+| `fenwick` | dynamic prefix sums, 2^20 i64, query | textbook Fenwick 14.2 ns | wide 32-ary prefix tree, one load per level, 2.55 | 5.5× (update 2.4× with 8-ary) | i32-leaf variant 4.3 B/el vs 8 |
 | `dp` | subset-sum reachability, n=200, C=1e7 | u64 shift-OR bitset 6.25 ms | live prefix + saturated-block skip, 81.5 µs | 77× (636× vs byte DP) | 8× smaller than byte DP |
 | `graph` | BFS, RMAT scale 20 | queue BFS 56 ms | direction-optimizing + n/64 floor, 9 ms | 6.2× (15–17× with degree relabel) | bitsets n/8 |
 | `sssp` | integer SSSP, 1e6 nodes, w ≤ 1000 (x86) | `BinaryHeap` Dijkstra 180 ns/edge | Dial with block-pooled buckets, 47 ns/edge | 3.8× | queue 16.8 → 2.7 MB |
