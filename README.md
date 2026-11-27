@@ -7,35 +7,38 @@ exact agreement with its baseline. Research and rejected ideas: [`docs/RESEARCH.
 Per-module write-ups, including what failed: [`docs/results/`](docs/results/).
 
 Machines: Apple M4 (aarch64 NEON) unless noted; Intel Core Ultra 9 275HX (x86_64 AVX2) for
-`sssp` and [`docs/results/x86.md`](docs/results/x86.md). Numbers were taken with other benchmarks
-running concurrently (≈ ±10–15 % noise); ratios are against a baseline measured in the same run.
+`sssp` and [`docs/results/x86.md`](docs/results/x86.md). The M4 rows were re-measured on a quiet
+machine on 2026-11-27: one bench process at a time, each case run 3 times, median reported, 1-min
+load average recorded before every run (1.5–2.4) and runs disturbed by other jobs discarded; every
+run lies within 8 % of its median, most within 2 % (min/max and loads: [`docs/results/rebench.md`](docs/results/rebench.md)).
+The `sssp` row (x86) was not re-measured. Ratios are against a baseline measured in the same run.
 
 | Module | Problem | Baseline | Best variant | Speedup | Memory |
 |---|---|---|---|---|---|
-| `search` | sorted u32 lower bound, 2^25 keys | `partition_point` 226 ns | S+tree, batched 6.6 ns | 34× (11× single query) | +3–6 % |
-| `interp` | lower bound in place, uniform u32 2^20 | `partition_point` 48 ns | guarded SIP + 2^k radix table, 6.4 ns | 7.5× (beats S+tree, which needs a copy) | ≤ 6.25 % |
-| `interp` | lower bound in place, lognormal u32 2^24 | `partition_point` 244 ns | exponent-bucketed radix + guarded SIP, 18 ns | 13× | ≤ 6.25 %; paper's SIP is 3800× slower here |
-| `scan` | inclusive prefix sum u32, 2^20 | scalar 3.95 Gv/s | NEON + scalar streams in one loop, 10.5 Gv/s | 2.7× (1.37× over Lemire 2026) | 0 |
-| `scan` | stream compaction (filter → offsets) | two-pass 1.95 Gv/s | fused NEON, 6.4 Gv/s | 3.3× | no offsets array |
-| `codec` | StreamVByte decode, plain u32 | `svb` crate 12–22 GB/s | integer-side offsets + NEON shuffle, 30–45 GB/s | 1.6–3.6× | 1.25–2.6 B/int |
-| `codec` | sum of a sorted compressed list, n=1e7 | `svb` + prefix sum to `Vec` 0.34–0.53 ns/int | fused delta decode → consumer, 0.18–0.28 | 1.6–2.4× | 40 MB temporary → 0 B |
-| `sort` | u32 uniform 1e7, in place (< 200 KiB extra) | `sort_unstable` 20.8 ns/el | sample-guided MSD radix + 4096-key finishing buffer, 4.0 | 5.2× | no O(n) buffer |
-| `sort` | u64 uniform 1e7, O(n) buffer allowed | voracious 7.3 ns/el, radsort 9.6 | diverting LSD on `key − min`, varying bits only, 3.4 | 2.2× vs voracious | n keys + < 96 KiB |
-| `stable` | stable sort u64 1e7 random, zero scratch | glidesort with empty buffer 65.1 ns/el (std 15.8 but allocates 40 MB) | block merge with an internal buffer of 2√n distinct keys, 27.5 | 2.4× vs glidesort; 0.57× std | 0 heap bytes |
-| `stable` | 1e7 reversed with ties | std / glidesort ≈ 10 ns/el | tie-aware run detection, 1.3 | 7.7× | 0 heap bytes |
-| `topk` | 100 smallest of 1e7 u32, O(k) memory | best of `BinaryHeap` / itertools 2550 µs | NEON block-min skip + compaction into 4k buffer, 506 µs | 5.0× (17× vs copy + select) | 4·(4k+128) B, input untouched |
-| `topk` | 1e5 smallest of descending 1e7 | itertools 22.6 ms | + sampled warm-start threshold, 1.0 ms | 22× | idem |
-| `cache` | SIEVE cache u64→u64, Zipf 0.8, 1e6 entries | `lru` 74.8 ns/op, 68–77 B/entry | 3-byte linked queue + keyless cuckoo index (NEON tag compare), 25.7 | 2.9× (hit ratio 0.54 vs 0.50) | 23.7 B/entry |
-| `fenwick` | dynamic prefix sums, 2^20 i64, query | textbook Fenwick 14.2 ns | wide 32-ary prefix tree, one load per level, 2.55 | 5.5× (update 2.4× with 8-ary) | i32-leaf variant 4.3 B/el vs 8 |
-| `edit` | Levenshtein, 1 query vs 1e5 DNA targets, m=200 | rapidfuzz `BatchComparator` 2664 ns/pair | lockstep NEON Myers lanes + scalar lanes + sampled band choice, 328 | 8.1× (2.9–8.1× across 8 workloads) | per-thread match table |
-| `hll` | HyperLogLog p=16, warm insert (1e9 items) | 6-bit dense 1.01 ns, 49.2 KB | HyperLogLogLog base + offsets + exceptions, min-register skip, 0.45 | 2.2× (estimate 16–500×; cold insert 3–6× slower) | 31.3 KB (−36 %), identical registers |
-| `dp` | subset-sum reachability, n=200, C=1e7 | u64 shift-OR bitset 6.25 ms | live prefix + saturated-block skip, 81.5 µs | 77× (636× vs byte DP) | 8× smaller than byte DP |
-| `graph` | BFS, RMAT scale 20 | queue BFS 56 ms | direction-optimizing + n/64 floor, 9 ms | 6.2× (15–17× with degree relabel) | bitsets n/8 |
+| `search` | sorted u32 lower bound, 2^25 keys | `partition_point` 222 ns | S+tree, batched 5.9 ns | 38× (11× single query) | +3–6 % |
+| `interp` | lower bound in place, uniform u32 2^20 | `partition_point` 34 ns | guarded SIP + 2^k radix table, 3.7 ns | 9.2× (beats S+tree, which needs a copy) | ≤ 6.25 % |
+| `interp` | lower bound in place, lognormal u32 2^24 | `partition_point` 166 ns | exponent-bucketed radix + guarded SIP, 10.5 ns | 16× | ≤ 6.25 %; paper's SIP is 3800× slower here |
+| `scan` | inclusive prefix sum u32, 2^20 | scalar 3.96 Gv/s | NEON + scalar streams in one loop, 10.5 Gv/s | 2.7× (1.36× over Lemire 2026) | 0 |
+| `scan` | stream compaction (filter → offsets) | two-pass 1.96 Gv/s | fused NEON, 6.7 Gv/s | 3.4× | no offsets array |
+| `codec` | StreamVByte decode, plain u32 | `svb` crate 31 GB/s | integer-side offsets + NEON shuffle, 53–57 GB/s | 1.7–1.8× | 1.25–2.6 B/int |
+| `codec` | sum of a sorted compressed list, n=1e7 | `svb` + prefix sum to `Vec` 0.30 ns/int | fused delta decode → consumer, 0.15 | 2.0–2.1× | 40 MB temporary → 0 B |
+| `sort` | u32 uniform 1e7, in place (< 200 KiB extra) | `sort_unstable` 10.9 ns/el | sample-guided MSD radix + 4096-key finishing buffer, 4.1 | 2.7× | no O(n) buffer |
+| `sort` | u64 uniform 1e7, O(n) buffer allowed | voracious 4.3 ns/el, radsort 5.5 | diverting LSD on `key − min`, varying bits only, 3.1 | 1.4× vs voracious | n keys + < 96 KiB |
+| `stable` | stable sort u64 1e7 random, zero scratch | glidesort with empty buffer 64.0 ns/el (std 15.5 but allocates 40 MB) | block merge with an internal buffer of 2√n distinct keys, 27.5 | 2.3× vs glidesort; 0.56× std | 0 heap bytes |
+| `stable` | 1e7 reversed with ties | std 10.5 / glidesort 9.8 ns/el | tie-aware run detection, 1.3 | 7.4× | 0 heap bytes |
+| `topk` | 100 smallest of 1e7 u32, O(k) memory | best of `BinaryHeap` / itertools 2555 µs | NEON block-min skip + compaction into 4k buffer, 498 µs | 5.1× (17× vs copy + select) | 4·(4k+128) B, input untouched |
+| `topk` | 1e5 smallest of descending 1e7 | itertools `k_smallest_relaxed` 22.7 ms (`k_smallest` 173 ms) | + sampled warm-start threshold, 1.0 ms | 23× | idem |
+| `cache` | SIEVE cache u64→u64, Zipf 0.8, 1e6 entries | `lru` 70.2 ns/op, 68–77 B/entry | 3-byte linked queue + keyless cuckoo index (NEON tag compare), 21.5 | 3.3× (hit ratio 0.54 vs 0.50) | 23.7 B/entry |
+| `fenwick` | dynamic prefix sums, 2^20 i64, query | textbook Fenwick 9.8 ns | wide 32-ary prefix tree, one load per level, 1.53 | 6.4× (update 2.2× with 8-ary) | i32-leaf variant 4.3 B/el vs 8 |
+| `edit` | Levenshtein, 1 query vs 1e5 DNA targets, m=200 | rapidfuzz `BatchComparator` 1735 ns/pair | lockstep NEON Myers lanes + scalar lanes + sampled band choice, 218 | 7.9× (3.0–7.9× across 8 workloads) | per-thread match table |
+| `hll` | HyperLogLog p=16, warm insert (1e9 items) | 6-bit dense 0.79 ns, 49.2 KB | HyperLogLogLog base + offsets + exceptions, min-register skip, 0.34 | 2.3× (estimate 16–500×; cold insert 3–6× slower) | 31.3 KB (−36 %), identical registers |
+| `dp` | subset-sum reachability, n=200, C=1e7 | u64 shift-OR bitset 6.32 ms | live prefix + saturated-block skip, 82.5 µs | 77× (625× vs byte DP) | 8× smaller than byte DP |
+| `graph` | BFS, RMAT scale 20 | queue BFS 64 ms | direction-optimizing + n/64 floor, 8.3 ms | 7.7× (19× with degree relabel) | bitsets n/8 |
 | `sssp` | integer SSSP, 1e6 nodes, w ≤ 1000 (x86) | `BinaryHeap` Dijkstra 180 ns/edge | Dial with block-pooled buckets, 47 ns/edge | 3.8× | queue 16.8 → 2.7 MB |
-| `sets` | sorted u32 intersection, 1e7 | branchless merge 1.97 ns/el | NEON 8×8 block merge + gallop dispatch, 0.40 | 5.0× | 0 |
-| `sets` | `dedup_sorted`, 1e7 | `Vec::dedup` 0.91 ns/el | NEON shifted compare + compaction, 0.13 | 7× | in place |
-| `dsu` | connected components, n=1e7, m=4e7 | petgraph `UnionFind` 20.1 ns/edge | Rem + splicing, branch-free, edge prefetch, 8.1 | 2.5× | 5 → 4 B/element |
-| `dsu` | Kruskal incl. sort, n=1e6, m=4e6 | petgraph 32.3 ns/edge | lazy weight buckets + Rem, 14.8 | 2.2× | 5 → 4 B/element |
+| `sets` | sorted u32 intersection, 1e7 | branchless merge 1.70 ns/el | NEON 8×8 block merge + gallop dispatch, 0.35 | 4.9× | 0 |
+| `sets` | `dedup_sorted`, 1e7 | `Vec::dedup` 0.85 ns/el | NEON shifted compare + compaction, 0.124 | 6.8× | in place |
+| `dsu` | connected components, n=1e7, m=4e7 | petgraph `UnionFind` 18.1 ns/edge | Rem + splicing, branch-free, edge prefetch, 6.3 | 2.9× | 5 → 4 B/element |
+| `dsu` | Kruskal incl. sort, n=1e6, m=4e6 | petgraph 26.6 ns/edge | lazy weight buckets + Rem, 13.1 | 2.0× | 5 → 4 B/element |
 
 Notable findings:
 
