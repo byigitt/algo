@@ -271,7 +271,8 @@ fn bench_plain(c: &mut Criterion) {
         g.bench_function(BenchmarkId::new("decode/neon_table", n), |b| {
             b.iter(|| black_box(neon::decode_table(black_box(&s), &mut out[..n])))
         });
-        g.bench_function(BenchmarkId::new("decode/neon", n), |b| {
+        let decoder = if cfg!(target_arch = "aarch64") { "decode/neon" } else { "decode/dispatch" };
+        g.bench_function(BenchmarkId::new(decoder, n), |b| {
             b.iter(|| black_box(decode(black_box(&s), &mut out[..n])))
         });
         g.bench_function(BenchmarkId::new("blocks/x1", n), |b| b.iter(|| l.for_each_block(|x| _ = black_box(x))));
@@ -355,7 +356,8 @@ fn bench_sorted(c: &mut Criterion) {
         g.bench_function(BenchmarkId::new("decode/scalar", &id), |b| {
             b.iter(|| black_box(decode_delta_scalar(black_box(&s), &mut out[..n], 0)))
         });
-        g.bench_function(BenchmarkId::new("decode/neon_fused", &id), |b| {
+        let decoder = if cfg!(target_arch = "aarch64") { "decode/neon_fused" } else { "decode/dispatch_fused" };
+        g.bench_function(BenchmarkId::new(decoder, &id), |b| {
             b.iter(|| black_box(decode_delta(black_box(&s), &mut out[..n], 0)))
         });
         g.bench_function(BenchmarkId::new("blocks/x1", &id), |b| b.iter(|| l.for_each_block(|x| _ = black_box(x))));

@@ -151,9 +151,9 @@ impl SvbList {
             let body = &self.buf[self.ctrl_len..];
             let (out, dp) = (&mut buf[..count], self.off[b] as usize);
             if self.delta {
-                super::decode_groups_scalar::<true>(ctrl, body, dp, out, base);
+                super::decode_groups::<true>(ctrl, body, dp, out, base);
             } else {
-                super::decode_groups_scalar::<false>(ctrl, body, dp, out, base);
+                super::decode_groups::<false>(ctrl, body, dp, out, base);
             }
         }
         &buf[..count]

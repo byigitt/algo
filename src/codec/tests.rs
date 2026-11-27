@@ -241,3 +241,34 @@ fn list_index_size() {
     let per = l.heap_bytes() as f64 / v.len() as f64;
     assert!(per < 1.30, "{per}");
 }
+
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn avx2_decode_all_controls_and_tails_match_scalar() {
+    if !is_x86_feature_detected!("avx2") {
+        return;
+    }
+    fn compare<const DELTA: bool>(ctrl: &[u8], body: &[u8], n: usize) {
+        let (mut got, mut want) = ([0; 72], [0; 72]);
+        let base = u32::MAX - 7;
+        let expected = decode_groups_scalar::<DELTA>(ctrl, body, 0, &mut want[..n], base);
+        // SAFETY: the enclosing test only calls this on an AVX2 CPU.
+        let actual = unsafe { avx2::decode_groups::<DELTA>(ctrl, body, 0, &mut got[..n], base) };
+        assert_eq!(actual, expected);
+        assert_eq!(got, want);
+    }
+    // For each shuffle row, run the four-group loop, then end at every
+    // possible lane of the final group without padding after the stream.
+    for code in 0..=255u32 {
+        let gaps: Vec<u32> = (0..72)
+            .map(|i| (1u32 << (8 * ((code >> (2 * (i % 4))) & 3))) + i)
+            .collect();
+        for n in 65..=72 {
+            let input = &gaps[..n];
+            let s = encode_scalar(input);
+            let (ctrl, body) = s.split_at(n.div_ceil(4));
+            compare::<false>(ctrl, body, n);
+            compare::<true>(ctrl, body, n);
+        }
+    }
+}
