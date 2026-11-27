@@ -122,3 +122,7 @@ path = "examples/knapsack_derand_sim.rs"
 [[example]]
 name = "ks_memory_sim"
 path = "examples/ks_memory_sim.rs"
+
+[[example]]
+name = "ks_compare"
+path = "examples/ks_compare.rs"
