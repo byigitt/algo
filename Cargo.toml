@@ -106,3 +106,6 @@ path = "examples/theory_sim.rs"
 name = "hashing_sim"
 path = "examples/hashing_sim.rs"
 
+[[example]]
+name = "learned_sort_sim"
+path = "examples/learned_sort_sim.rs"
