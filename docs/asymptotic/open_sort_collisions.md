@@ -1,14 +1,18 @@
 # Online sorting with colliding predictions (Olson 2026, §4)
 
 Status 2026-11-27. Author: OpenSortCollisions (agent).
-Simulation: `cargo run --release --example sort_collisions_sim` (`examples/sort_collisions_sim.rs`, about 40 s).
+Simulation: `cargo run --release --example sort_collisions_sim` (`examples/sort_collisions_sim.rs`, about 8 s).
+Reviewed by ReviewCollisions (Theorems B, C and Lemma 1 correct, confidence 0.85) and by
+NoveltyCollisions (prior-work check, §1).
 
 ## Verdict
 
-**The stated question has a negative answer.** The parameterized positive result is
-probably new, and modest.
+**Under the order-based comparator extension (§2), the stated question has a negative
+answer.** Olson does not define $\hat c$ for collisions, so this does not settle every
+possible reading of his question (see Proposition E). The parameterized positive result,
+Theorem C, is the candidate new contribution.
 
-1. **NEGATIVE (Theorem B, with Theorem A as the case $D=n$).**
+1. **NEGATIVE (Theorem B, with Theorem A as the case $D=n$). Not new in substance.**
    - **Claim:** under every *order-based* comparator (the predicted solution is any
      arrangement whose order is compatible with the predicted indices; $(\hat\imath_t,t)$
      tie-breaking is one of them), no algorithm has consistency $o(\sqrt n)$. That holds
@@ -18,8 +22,14 @@ probably new, and modest.
      it.
    - **Parameterized form:** if the labels have prefix-count discrepancy $D$ (defined in
      §2), consistency $\Omega(\sqrt D)$ is forced.
-   - **Novelty:** the core observation is short. Collisions let a correct prediction carry
-     no information about positions. **Confidence the theorem is correct: high (0.9).**
+   - **Credit:** no paper I checked states this, but it is an easy corollary of the
+     randomized $\Omega(\sqrt n)$ online-sorting lower bound of Abrahamsen, Bercea,
+     Beretta, Klausen and Kozma (ESA 2024, Thm 1 / Claim 8).
+     - Give every value of their finite alphabet a distinct increasing label. The labels
+       then carry no information, and $\hat c_\sigma=c_{\rm opt}$.
+     - For the $\Omega(\sqrt D)$ form, pad with fillers and compress the $s$ empty cells
+       into a virtual array. Deleting fillers cannot increase total variation.
+     - §3 gives a self-contained proof instead. **Confidence the theorem is correct: 0.9.**
 2. **NEW, PARTIAL-TIGHT (Theorem C).** Hierarchical overflow routing is deterministic and
    knows $D$. For $\sqrt n\le r\le n$ it achieves:
    - consistency $O\big(\min\{\sqrt n,\ n/r+\sqrt D\,(1+\log\tfrac{n}{D+1})\}\big)$
@@ -58,7 +68,29 @@ probably new, and modest.
   - An arXiv search for "online sorting" turned up *Online Sorting with Our Eyes Wide Shut*
     (random order), *Online Metric TSP: Beyond the $\sqrt n$ Barrier* (space $m>n$), and
     stochastic variants.
-  - None of them treats non-permutation predictions. **Open as of this date.**
+  - None of them treats non-permutation predictions in this model. **Open as of this date.**
+- **Prior work with colliding predictions, in other models.**
+  - **McCauley, Moseley, Niaparast, Singh (NeurIPS 2023), *Online List Labeling with
+    Predictions*.**
+    - **What they prove:** predicted ranks are arbitrary and may collide, and the error is
+      $\eta=\max|\tilde r-r|$ against the *true* ranks. They get $O(\log^2\eta)$ amortized
+      moves, and a matching $\Omega(n\log^2\eta)$ lower bound whose hard instances give
+      whole blocks the same predicted rank.
+    - **Contrast:** that model allows slack space ($cn$ cells), lets elements move, and
+      counts movements.
+    - **Relation to $D$:** $D$ depends only on the label multiset. $D\le\eta$, and
+      $D=\eta$ when the labels are monotone in value. But $D=0$ allows $\eta=n-1$, for
+      example reversed predictions.
+    - **Consequence:** neither their upper nor their lower bound implies Theorems B or C.
+  - **Bai and Coester (NeurIPS 2023), *Sorting with Predictions*.** They allow any
+    $\hat p:[n]\to[n]$, not necessarily a permutation. That is comparison-count sorting,
+    not irrevocable placement.
+  - **Hierarchical overflow as a technique.** It appears in Abrahamsen et al.'s stochastic
+    sorting (backyards), in Hermansen (ESA 2026, a binary universe tree for i.i.d.
+    inputs) and in Fan–Kang. Those papers analyse overflow probabilistically. None gives a
+    discrepancy-parameterized consistency/robustness bound, so Theorem C was not found
+    anywhere.
+  - **Caveat:** not finding it in the checked literature does not prove novelty.
 
 ## 2. Model
 
@@ -115,8 +147,9 @@ probably new, and modest.
 
 *Proof.*
 
-- **Parameters.** Let $s\le D$ be maximal such that $\rho=\Theta(\sqrt s)$ can be chosen
-  with $\rho/3$ and $s/\rho$ integers. Then $s=\Theta(D)$.
+- **Parameters.** If $D<9$, any input with $c_{\rm opt}=1$ and $\hat c\le3/2$ suffices,
+  taking $c\le1/3$. Otherwise let $s\le D$ be maximal such that $\rho=\Theta(\sqrt s)\ge3$
+  can be chosen with $\rho/3$ and $s/\rho$ integers. Then $s=\Theta(D)$.
 - **Labels.** Let $g(i/(\rho-1))=1+i\lfloor s/\rho\rfloor\in[1,s]$ for $i=0..\rho-1$. This
   map is strictly increasing, so equal labels imply equal values.
 - **Input.**
@@ -157,7 +190,9 @@ probably new, and modest.
 
 *Remark.*
 
-- The argument is Bercea et al.'s Theorem 1 run inside a window, with one change: their
+- The argument is Bercea et al.'s Theorem 1 run inside a window. A black-box alternative
+  runs the ESA 2024 randomized lower bound on the virtual array of the $s$ empty cells
+  (credit above). The one change from Bercea et al.: their
   labels distinguish "predictions correct" from "predictions wrong", but here the labels
   are value-determined. So $X$, $X^0_j$ and $X^1_j$ all have *correct* predictions, and
   the robustness branch of their dichotomy becomes a consistency failure.
@@ -186,8 +221,9 @@ probably new, and modest.
   - **Capacities.** For a node $v$ covering the label interval $I_v$, let
     ${\rm cap}(v)=(|I_v|-2D)^+$ for non-root $v$ and ${\rm cap}(\text{root})=n$.
   - **Pools.** ${\rm pool}(v)={\rm cap}(v)-\sum_{u\text{ child}}{\rm cap}(u)$; a leaf's
-    pool is its *core*. An internal non-root node with $d$ children has pool $2D(d-1)$,
-    and the root has pool $2Dd$.
+    pool is its *core*. An internal non-root node with $d$ children has pool at most
+    $2D(d-1)$, and the root has pool at most $2Dd$. Equality fails when a block is short or a
+    capacity is clipped at 0; the proofs use only the upper bounds.
   - **Layout.** $v$'s region is its children's regions left to right, followed by its
     pool. Each pool runs its own instance of ${\rm Alg}_0$, the deterministic
     $O(\sqrt N)$-competitive algorithm without range knowledge (Abrahamsen et al.).
@@ -209,7 +245,7 @@ probably new, and modest.
   move to ancestors.
 - **Theorem C.**
   - **Statement:** for $\sqrt n\le r\le n$, let $m=\max\{(n/r)^2,2D\}$, so that
-    $h=\lceil\log_2k\rceil\le\log_2\frac{n}{D}+1$. ${\rm Hier}(D)$ is deterministic, and
+    $h=\lceil\log_2k\rceil\le\log_2\frac{n}{D+1}+2$. ${\rm Hier}(D)$ is deterministic, and
     $$c\le O\!\Big(\tfrac nr+\sqrt D\,(1+\log\tfrac n{D+1})\Big)\hat c_{\min},\qquad c\le O(r)\,c_{\rm opt}.$$
   - If $\sqrt D\log(n/D)>\sqrt n$, run ${\rm Alg}_0$ alone instead. This gives the $\min$
     with $\sqrt n$.
@@ -248,7 +284,8 @@ probably new, and modest.
     satisfies
     $$\Omega\big(\max\{n/r,\sqrt D\}\big)\le\alpha^*\le O\big(\min\{\sqrt n,\ n/r+\sqrt D\log\tfrac n{D+1}\}\big).$$
 - **Why the hierarchy and not naive spilling.** "Olson + overflow to the nearest non-full
-  block" stays bounded on benign collisions. It pays $\Theta(D)$ on the `farpile` pattern:
+  block" stays bounded on benign collisions. *[INFERENCE from three data points]* It pays
+  about $\Theta(D)$ on the `farpile` pattern:
   surplus in block 1 is placed last, and the deficits are spread out at the far end. E3
   shows Spill at $7681\approx1.9D$ versus Hier at $556$ ($D=4096$, $n=2^{16}$, $r=n$).
 
@@ -261,7 +298,10 @@ Exact output is in the example.
   exactly 1.
   - For $v=3$, $n=2..10$: 1, 1.5, 2, 2, 2, 2, 2.5, 2.5, 3.
   - For $v=4$, $n=2..8$: 1, 1.67, 2, 2.33, 2.33, 2.67, 3.
-  - The ratio grows steadily, which is the Theorem A phenomenon at tiny sizes.
+  - The ratio grows steadily. This shows that value-determined labels are useless, not the
+    $\sqrt n$ growth of Theorem A. With a fixed number of values the ratio should grow at
+    most like $\log n$ *[INFERENCE]*; Abrahamsen et al. show $\Theta(\log n)$ for two
+    values. Theorem A needs about $\sqrt n$ distinct values.
 - **E1b: exact minimax consistency when the adversary picks labels and values (values
   $0..2$) under discrepancy $\le D$.** $D=0$ gives 1.000 for every $n\le5$ (an engine sanity
   check). For $n\in\{3,4,5\}$, $D\ge1$ gives 1.5 to 2.0. So 1-consistency is already lost at
@@ -272,12 +312,12 @@ Exact output is in the example.
   switched to all-0 or all-1 in almost every run.
 - **E3: $n=2^{16}$, perfect predicted order (so $\hat c=c_{\rm opt}$), robustness checked on
   random values.**
-  - **Hier tracks the bound.** Its consistency stays within $2.3\times$ the bound
+  - **Hier tracks the bound.** Its consistency stays within $2.6\times$ the bound
     column $n/r+\sqrt D\lg(n/D)$ in every row. For example, at $r=n$: shift with $D=16$
     gives 112 against 53; with $D=4096$ it gives 656 against 321.
   - **Hier's robustness** stays between $0.02r$ and $3.1r$.
   - **Spill is often better on benign collision patterns** (noise, bucket). On
-    adversarial ones it degrades like $D$: shift 4096 gives 4653, and farpile gives 511 at
+    adversarial ones it degrades roughly like $D$ *[INFERENCE]*: shift 4096 gives 4653, and farpile gives 511 at
     $D=256$ and 7681 at $D=4096$.
 - **E4:** Lemma 1 and $D=$displacement hold exhaustively for $n\le7$.
 
@@ -301,3 +341,14 @@ given $[0,1]$. This affects constants only. The theorems use the unknown-range a
 - **Metric TSP.** Replacing ${\rm Alg}_0$ with Bertram's algorithm and ranges with diameters
   should extend Theorem C. Theorem B transfers as stated, since the line is a special case.
   *[INFERENCE]*
+
+## Final verdict
+
+**PARTIAL / NEW (modest).**
+- **The negative answer.** It holds under the order-based comparator extension: the
+  tradeoff fails for $r=\omega(\sqrt n)$, and $\Omega(\sqrt D)$ consistency is forced. It is
+  an easy corollary of the ESA 2024 randomized lower bound, so it is not a new
+  phenomenon.
+- **The candidate new result is Theorem C.** It is the $D$-parameterized upper bound
+  $O(\min\{\sqrt n,\,n/r+\sqrt D\log\frac n{D+1}\})$-consistency with $O(r)$-robustness,
+  and it is tight up to $\log(n/D)$. Confidence it is correct: 0.85.
