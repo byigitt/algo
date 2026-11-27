@@ -10,11 +10,16 @@
 //! forward pass over unassigned items in index order — accept `i` into `L` iff `a_i`
 //! exceeds every already-inserted `L` item of smaller index and height `>= k`; backward
 //! pass does the mirror image for `R`. The boundary is found from a per-item anchor
-//! (last round's boundary) with the monotone-sweep cache of the write-up; insertion is a
-//! skip-list search started at the boundary.
+//! (last round's boundary) with the monotone-sweep cache of the write-up (§5). Insertion
+//! here is a skip-list search started at the boundary; the write-up's time proof instead
+//! uses a level-linked (2,4)-tree finger search, so the search column is measured, not
+//! proved. The skip list's level `k-1` also contains nodes inserted during round `k`;
+//! the sweep never meets them, because they lie below the previous anchor (Lemma 5).
 //!
-//! `--check` (default for n <= 3000) recomputes every boundary by brute force and asserts
-//! that the anchor/sweep computation matches it (Lemmas 4, 5 and 7 of the write-up).
+//! Brute-force checks (always on for n = 1500; `--check` adds n = 10^4): every boundary
+//! computed from anchor + sweep equals `max{a_x : x in L, x < i, h(x) >= k}` (Lemma 4),
+//! anchors are non-decreasing within a pass (Lemma 5), and every L node at or below the
+//! anchor has a smaller index (Lemma 3).
 //!
 //! Run: `cargo run --release --example theory_sim`
 
@@ -143,6 +148,13 @@ impl Side {
             *cache = Some((lp, b));
             b
         };
+        if check && k >= 1 {
+            let lv = self.val[*anchor as usize];
+            assert!(
+                (2..self.val.len()).all(|y| self.val[y] > lv || self.pos[y] < pos),
+                "clean-region lemma violated k={k} pos={pos}"
+            );
+        }
         if check {
             let brute = (2..self.val.len())
                 .filter(|&y| self.pos[y] < pos && self.h[y] >= k)

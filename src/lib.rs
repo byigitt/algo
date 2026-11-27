@@ -17,4 +17,5 @@ pub mod stable;
 pub mod cache;
 pub mod fenwick;
 pub mod edit;
+pub mod hll;
 pub mod predict;
