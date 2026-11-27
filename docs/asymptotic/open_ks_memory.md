@@ -11,8 +11,9 @@ Polylogarithmic Space*, SOSA 2025, arXiv:2410.22123, §5, "Improve the space com
 * **Theorem A.** One pass, $O(\varepsilon^{-2}\log(1/\delta))$ samples, error $\delta$, and
   $O(\log^3(1/\varepsilon))$ words. The paper's bound is $O(\log^4(1/\varepsilon))$ words.
   The algorithm uses the paper's counters and schedule, with batches of $L^2$ instead of $L^3$
-  buckets. Only the decision rule changes. Confidence that the proof is correct: high. I
-  checked every step by hand, but no one else has checked it.
+  buckets. Only the decision rule changes. The proof was checked by the author and by three
+  independent AI reviews (two Claude instances and one Codex GPT-6.2 Astra), which found no
+  fatal or major issues. No human expert has checked it.
 * **Lemma 5 (rigorous).** There is a distribution at Kolmogorov distance $\varepsilon$ in which
   every dyadic bucket deviates by at most $3.2\varepsilon/(L-5)$. So any rule that tests buckets
   one at a time, including the paper's, must resolve $\Theta(\varepsilon/L)$ per bucket. That
@@ -60,8 +61,9 @@ Notation: $L=\lceil\lg(1/\varepsilon)\rceil+2$, so $2^{-L}\le\varepsilon/4$ and 
 
 The stream model is the paper's (§2): $X_1,X_2,\dots$ i.i.d. from $D$, read once. $D^*$ is
 known, and its quantiles $q_x$ are free oracle calls that are not charged to space, exactly as
-in the paper. The machine is a word RAM. A word holds a sample or an integer of magnitude
-$\mathrm{poly}(1/\varepsilon)$. Space is the peak number of words of working memory.
+in the paper. The machine is a word RAM, and words follow the paper's convention exactly: a
+word holds a sample or a counter of size $O(\varepsilon^{-2}+\log(1/\delta))$. Space is the
+peak number of words of working memory.
 
 Task: with probability at least $1-\delta$, accept if $D=D^*$ and reject if
 $d_K(D,D^*)=\sup_x|F_D(x)-F_{D^*}(x)|\ge\varepsilon$.
@@ -74,18 +76,23 @@ $\varepsilon$ is a constant-size problem.
 $j\in[L]$ and $i\in[2^j]$, with $D^*(B_{i,j})=2^{-j}$. View the buckets as the nodes of a
 complete binary tree: $B_{i,j}$ has children $B_{2i-1,j+1}$ (left) and $B_{2i,j+1}$ (right).
 
-**Grid points.** These are $y_k=q_{k2^{-L}}$ for $k=0,\dots,2^L$. Write
-$k=\sum_{j=1}^{L}\beta_j 2^{L-j}$ in binary and let $k_{:j}=\lfloor k/2^{L-j}\rfloor$. Then
-$(-\infty,y_k]$ is the disjoint union of the *chain* buckets
-$$\mathcal C(k)=\{B_{k_{:j},\,j}\;:\;\beta_j=1\}.$$
-Each chain bucket is the left sibling of the node $B_{k_{:j}+1,j}$ on the path to leaf
-$k+1$. This is the paper's Lemma 3.1 decomposition.
+**Grid points.** These are $y_k=q_{k2^{-L}}$ for $k=0,\dots,2^L$, with the paper's sentinels
+$q_0=-\infty$ and $q_1=+\infty$. Since $D^*$ is continuous, $F^*(y_k)=k2^{-L}$. For
+$0\le k<2^L$, write $k=\sum_{j=1}^{L}\beta_j 2^{L-j}$ in binary and let
+$k_{:j}=\lfloor k/2^{L-j}\rfloor$. Then $(-\infty,y_k]$ is the disjoint union of the *chain*
+buckets
+$$\mathcal C(k)=\{B_{k_{:j},\,j}\;:\;\beta_j=1\},$$
+which is empty for $k=0$. Each chain bucket is the left sibling of the node
+$B_{k_{:j}+1,j}$ on the path to leaf $k+1$. This is the paper's Lemma 3.1 decomposition.
+
+The full prefix $k=2^L$ ($y=+\infty$) is handled separately: $F_D(+\infty)=F^*(+\infty)=1$, so
+its discrepancy is zero, and neither the statistic nor the analysis uses it.
 
 ## 3. Algorithm: path-sum tester (PST)
 
 **Parameters.**
 
-* $B=2^{\lceil 2\lg L\rceil}$, so $L^2\le B<4L^2$.
+* $B=2^{\lceil 2\lg L\rceil}$, so $L^2\le B<2L^2$.
 * $n=2^{\lceil\lg(c/\varepsilon^2)\rceil}$ for an absolute constant $c$ (§4).
 * $J_0=\lg B$.
 * $\tau_j=n$ for $j\le J_0$ and $\tau_j=nB/2^j$ for $j>J_0$. These are integers, since
@@ -142,11 +149,19 @@ pending pairs.
 
 * Counters: $\sum_{j\le J_0}2^j+(L-J_0)B\le(L+2)B$.
 * Pending values: at most $2B$ words per level.
-* Total: at most $(3L+2)B<4L^2(3L+2)=O(L^3)$ words.
+* Total: at most $(3L+2)B<2L^2(3L+2)=O(L^3)$ words.
 
 All quantities are integers after scaling by $nB$:
-$e_v\cdot nB=X_v2^j-nB2^{-j}$ on fine levels and $X_vB-nB2^{-j}$ on coarse levels. Their
-magnitude is $\mathrm{poly}(1/\varepsilon)$, so each takes $O(1)$ words.
+$e_v\cdot nB=X_v2^j-nB2^{-j}$ on fine levels and $X_vB-nB2^{-j}$ on coarse levels.
+
+* $X_v\le\tau_j$, so $|e_v\cdot nB|\le nB=O(\varepsilon^{-2}\log^2(1/\varepsilon))$.
+* A partial chain sum (an $\mathrm{Mx}$ or $\mathrm{Mn}$ value) is at most $L\cdot nB$ in
+  magnitude.
+
+Both take $O(1)$ words of the paper's size: an integer of magnitude
+$\varepsilon^{-2}\,\mathrm{polylog}(1/\varepsilon)$ needs only $O(\log\log(1/\varepsilon))$
+more bits than an $O(\varepsilon^{-2})$ counter. The majority-vote counter is at most
+$O(\log(1/\delta))$, so it fits in one word.
 
 **Amplification.** Run $\Theta(\log 1/\delta)$ independent copies sequentially and take the
 majority vote. This needs one extra counter, as in the paper.
@@ -157,14 +172,17 @@ Write $N:=n\ge c/\varepsilon^2$, so $1/N\le\varepsilon^2/c$. Work in quantile co
 $F^*(y_k)=k2^{-L}$.
 
 **Lemma 1 (grid reduction).** If $d_K(D,D^*)\ge\varepsilon$, then
-$\Delta^*:=\max_k|F_D(y_k)-k2^{-L}|\ge 3\varepsilon/4$.
+$\Delta^*:=\max_{0\le k\le 2^L}|F_D(y_k)-k2^{-L}|\ge 3\varepsilon/4$. The maximum is attained
+at some $k^*$ with $0<k^*<2^L$, because the sentinel terms $k=0$ and $k=2^L$ are $0$.
 
-*Proof.* Take $x$ with $|F_D(x)-F^*(x)|\ge\varepsilon$. The finest buckets partition the line,
-so $x\in(y_{k},y_{k+1}]$ for some $k$, and $F^*(y_{k+1})-F^*(y_k)=2^{-L}\le\varepsilon/4$.
-
-* If $F_D(x)-F^*(x)\ge\varepsilon$, monotonicity gives
-  $F_D(y_{k+1})-F^*(y_{k+1})\ge\varepsilon-2^{-L}$.
-* Otherwise $F^*(y_k)-F_D(y_k)\ge\varepsilon-2^{-L}$. $\square$
+*Proof.* Let $x\in\mathbb R$ be arbitrary. The sentinels give $y_0=-\infty$ and
+$y_{2^L}=+\infty$, so the intervals $(y_k,y_{k+1}]$ for $0\le k<2^L$ cover $\mathbb R$. Take
+the $k$ with $x\in(y_k,y_{k+1}]$. When $x$ is itself a grid point $y_{k+1}$, the bounds below
+hold trivially. By monotonicity and $F^*(y_{k+1})-F^*(y_k)=2^{-L}$:
+$$F_D(x)-F^*(x)\le F_D(y_{k+1})-F^*(y_k)=\big(F_D(y_{k+1})-F^*(y_{k+1})\big)+2^{-L}\le\Delta^*+2^{-L},$$
+$$F^*(x)-F_D(x)\le F^*(y_{k+1})-F_D(y_k)=\big(F^*(y_k)-F_D(y_k)\big)+2^{-L}\le\Delta^*+2^{-L}.$$
+Taking the supremum over $x$ gives $\varepsilon\le d_K(D,D^*)\le\Delta^*+2^{-L}\le\Delta^*+\varepsilon/4$.
+No $x$ needs to attain the supremum. $\square$
 
 **Lemma 2 (unbiased, negatively correlated).** Fix $k$. The noise
 $S(k)=\sum_{v\in\mathcal C(k)}(X_v/\tau_{j(v)}-D(v))$ has mean 0, and
@@ -175,8 +193,8 @@ buckets are disjoint. For $u\ne v$:
 $$\operatorname{Cov}(X_u,X_v)=\sum_{i\in W_u\cap W_v}\operatorname{Cov}(\mathbf 1[X_i\in u],\mathbf 1[X_i\in v])=-|W_u\cap W_v|D(u)D(v)\le 0.\quad\square$$
 
 **Lemma 3 (completeness).** If $D=D^*$, then $\Pr[T\ge\varepsilon/4]\le 0.1$ for $c$ large
-enough. For example, $c=1.1\cdot10^5$ works for the constants below; no attempt was made to
-optimize it.
+enough. The constants below give $c=1.1\cdot10^5$ without optimization; the DKW–Massart remark
+after the proof brings this down to $c=1280$.
 
 *Proof.* Split $\sum_{v\in\mathcal C(k)}e_v=S_{\rm co}(k)+S_{\rm fi}(k)$ into the coarse levels
 ($j\le J_0$) and the fine levels ($j>J_0$).
@@ -185,7 +203,7 @@ optimize it.
 bucket, $X_v\sim\mathrm{Bin}(N,2^{-j})$. By Bernstein's inequality,
 $$\Pr\big[|e_v|>u_j\big]\le2\exp\Big(-\frac{Nu_j^2}{2\cdot2^{-j}+2u_j/3}\Big)\le2\exp\Big(-\frac{c\,2^j}{588j^4}\Big).$$
 The second step uses $2u_j/3=\varepsilon/(21j^2)\le 2^{-j}$, so the denominator is at most
-$3\cdot2^{-j}$. That holds because $2^j\varepsilon\le B\varepsilon<4L^2\varepsilon\le 21$ for
+$3\cdot2^{-j}$. That holds because $2^j\varepsilon\le B\varepsilon<2L^2\varepsilon\le 21$ for
 $\varepsilon\le1/16$. A union bound over all
 $\sum_j2^j$ coarse buckets gives $\sum_j2^{j+1}e^{-c2^j/(588j^4)}\le0.05$ for
 $c\ge1.06\cdot10^5$ (computed numerically). On this event, $|S_{\rm co}(k)|<\varepsilon/8$
@@ -209,6 +227,15 @@ $2^{L+1}e^{-cL/256}\le0.05$ once $c\ge414$ (and $L\ge4$).
 So with probability at least 0.9, $T<\varepsilon/8+\varepsilon/8=\varepsilon/4<\varepsilon/2$,
 and the tester accepts. $\square$
 
+*Remark (DKW–Massart for the coarse part; due to an independent review by Codex).* All coarse
+buckets are counted on the same $N$ samples. So $\sum_{v\in\mathcal C(k),\,j(v)\le J_0}X_v/N$
+is exactly the empirical CDF $\hat F_N$ at the truncated grid point $y'=q_{k_{:J_0}2^{-J_0}}$,
+and $S_{\rm co}(k)=\hat F_N(y')-F_D(y')$. DKW–Massart gives
+$\Pr[\sup_k|S_{\rm co}(k)|\ge\varepsilon/8]\le2e^{-2N\varepsilon^2/64}\le2e^{-c/32}\le0.05$ for
+$c\ge118$. This replaces the per-bucket coarse union bound, which needed $c\ge1.06\cdot10^5$.
+With the fine-part requirement $c\ge414$ and soundness's $c\ge1280$, $c=1280$ suffices
+overall.
+
 **Lemma 4 (soundness).** If $d_K(D,D^*)\ge\varepsilon$, then
 $\Pr[T<\varepsilon/2]\le0.1$ for $c\ge1280$.
 
@@ -230,11 +257,12 @@ $$\operatorname{Var}S(k^*)\le\sum_j\frac{2^{-j}}{\tau_j}+2\Delta^*\sum_j\frac1{\
 *Chebyshev.*
 $$\Pr\big[|S(k^*)|\ge\Delta^*/3\big]\le\frac{9}{\Delta^{*2}}\Big(\frac{2\varepsilon^2}c+\frac{8\Delta^*\varepsilon}c\Big)\le\frac{32}{c}+\frac{96}{c}\le0.1.\quad\square$$
 
-**Theorem A.** PST with $c=1.1\cdot10^5$ and majority amplification has:
+**Theorem A.** PST with $c=1280$ (using the remark above; $c=1.1\cdot10^5$ without it) and
+majority amplification has:
 
 * sample complexity $O(\varepsilon^{-2}\log(1/\delta))$;
 * error at most $\delta$ on both sides;
-* working space $O(\log^3(1/\varepsilon))$ words, specifically at most $(3L+2)\cdot4L^2+O(1)$.
+* working space $O(\log^3(1/\varepsilon))$ words, specifically at most $(3L+2)\cdot2L^2+O(1)$.
 
 *Proof.* Lemmas 3 and 4 give error at most 0.1 per copy, and the space count is in §3.
 Majority voting over $\Theta(\log1/\delta)$ sequential copies brings the error to $\delta$ and
@@ -249,7 +277,8 @@ The paper's batch size $L^3$ has two sources:
 
 PST never estimates single buckets to $\varepsilon/L$. It estimates whole prefix sums.
 
-* The variance of a sum of $L$ independent-ish level errors adds: $L\cdot\varepsilon^2/B$.
+* The variance of a sum of the $L$ non-positively correlated errors of the disjoint chain
+  buckets adds up (Lemma 2): $L\cdot\varepsilon^2/B$.
   The paper's analysis effectively adds standard deviations instead: $(L\varepsilon/\sqrt
   B)^2$.
 * The union bound is taken over the $2^L$ prefixes, with the same $\log(1/\varepsilon)$ cost.
@@ -260,12 +289,33 @@ pairs per level. This works because all levels sweep the quantile axis at the sa
 $1/n$ per sample. A node is finished no earlier than all of its descendants, so the tree DP runs
 online.
 
+**Prior art and what is new.** Reconstructing prefix and range estimates from dyadic counts,
+with the variances of the pieces adding, is classical:
+
+* hierarchical histograms in differential privacy: Hay–Rastogi–Miklau–Suciu 2010
+  (arXiv:0904.0942, §4.2), Qardaji–Yang–Li (VLDB 2013), Cormode–Kulkarni–Srivastava (VLDB 2019);
+* streaming summaries: dyadic range reduction in Count-Min (Cormode–Muthukrishnan 2005, with
+  one-sided errors) and q-digest (Shrivastava et al. 2004).
+
+None of these addresses identity testing at optimal sample complexity in polylogarithmic space.
+The new parts are:
+
+1. prefix-sum testing with $L^2$-bucket batches inside the batched, time-multiplexed streaming
+   schedule, where different levels see different sample windows;
+2. the soundness argument under heavy alternative buckets: endpoints are grid points, so
+   $D(v)\le2^{-j}+2\Delta^*$;
+3. the online maximum over all $2^L$ prefixes in $O(L^3)$ total words at $O(\varepsilon^{-2})$
+   samples, exploiting the fact that all levels sweep the quantile axis at the same rate.
+
 ## 5. Lower-bound side
 
 ### 5a. Single-bucket rules must resolve $\Theta(\varepsilon/L)$ (rigorous)
 
 **Lemma 5 (trail alternative).** Choose $y\in[\tfrac14,\tfrac34]$ whose binary expansion has no
-three equal consecutive digits. For example, take random bit pairs $01$/$10$. Let $R=\tfrac14$
+three equal consecutive digits. An explicit choice is $y=2/5=0.\overline{0110}_2$. Another is
+random bit pairs $01$/$10$. The simulation builds $y=\sum_i p_i4^{-i}$ with $p_i\in\{1,2\}$:
+each pair occupies its own two binary digits, so no carry can arise, and runs have length at
+most 2 through bit 52, which covers every $L\le18$ used. Let $R=\tfrac14$
 and let $d_0$ solve $d_0\ln(R/d_0)=\varepsilon$. Set
 $$g(u)=\min\big(\varepsilon,\;d_0\ln(R/|u-y|)\big)_+ .$$
 Then $G=\mathrm{id}+g$ is a CDF on $[0,1]$ with $d_K(G,\mathrm{id})=\varepsilon$, but every
@@ -452,16 +502,22 @@ every chain bucket, and I have no analysis of that. No claim is made.
 
 ## 8. Status of every step
 
-* **Proved:** Lemmas 1–4, Theorem A (constants not optimized), and Proposition B (inside
-  $\mathcal G$).
+* **Proved:** Lemmas 1–4, Theorem A (constants not optimized; $c=1280$ via the DKW–Massart
+  remark), Lemma 5, and Proposition B (inside $\mathcal G$).
+* **Checked:** by the author and by three independent AI reviews (two Claude instances and one
+  Codex GPT-6.2 Astra). They found no fatal or major issues; the fixable items were the word
+  convention, the sentinels, the form of Lemma 1, and the constants, all applied. No human
+  expert has checked the proof.
 * **Unproven:** the transfer of Proposition B to actual counter algorithms (§5 item 1), and
   any general lower bound.
 * **Measured only:** the finite-size power numbers in §6, and the Gaussian heuristic behind
   "$L^4$ is tight for the paper's rule" (§5a).
 
 **Final verdict: NEW RESULT.** Kolmogorov identity testing in one pass with
-$O(\varepsilon^{-2}\log(1/\delta))$ samples and $O(\log^3(1/\varepsilon))$ words, improving
-Lebeda–Tětek's $O(\log^4)$ (Theorem A, proved; independent review found no P0/P1 issues,
-confidence 0.85). Lemma 5 explains the paper's extra logarithm. The matching $\Omega(L^3)$
-holds only inside the idealized model $\mathcal G$. The general memory lower bound and problem
-#13 remain open.
+$O(\varepsilon^{-2}\log(1/\delta))$ samples and $O(\log^3(1/\varepsilon))$ words, in the
+paper's word model. This improves Lebeda–Tětek's $O(\log^4)$ (Theorem A, proved and checked
+by three independent AI reviews, with no fatal or major issues). The dyadic prefix-sum
+estimator itself is classical; what is new is its use as a batched streaming tester with
+optimal samples. Lemma 5 explains the paper's extra logarithm. The matching $\Omega(L^3)$ holds
+only inside the idealized model $\mathcal G$. The general memory lower bound and problem #13
+remain open.
