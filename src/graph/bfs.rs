@@ -133,12 +133,14 @@ pub fn bfs_direction_optimizing(g: &Csr, src: u32) -> Vec<u32> {
 
 /// Direction-optimizing BFS with explicit thresholds.
 ///
-/// - Top-down levels use a sparse queue and a visited bitset.
+/// - Top-down levels expand a frontier array into a second one (swapped per
+///   level). Until the first bottom-up level they test `dist`; that switch
+///   builds a visited bitset from `dist`, with zero-degree vertices folded in
+///   so bottom-up never visits them (their distance stays UNREACHED), and
+///   later top-down levels test and update that bitset.
 /// - Bottom-up levels iterate the set bits of `!visited` word by word
 ///   (`trailing_zeros`), so finished regions cost one load per 64 vertices,
 ///   and stop each vertex's scan at the first neighbor in the frontier bitmap.
-/// - Zero-degree vertices are folded into `visited` on the first bottom-up
-///   switch so bottom-up never visits them (their distance stays UNREACHED).
 pub fn bfs_direction_optimizing_with(g: &Csr, src: u32, p: DoParams) -> Vec<u32> {
     direction_optimizing(g, src, p, None)
 }
@@ -166,24 +168,26 @@ fn direction_optimizing(g: &Csr, src: u32, p: DoParams, mut trace: Option<&mut V
     let deg = |v: u32| (offsets[v as usize + 1] - offsets[v as usize]) as u64;
     let max_deg = g.max_degree() as u64;
 
-    let mut visited = vec![0u64; words];
-    // Padding bits past n count as visited so `!visited` never yields them.
-    if !n.is_multiple_of(64) {
-        visited[words - 1] = !0u64 << (n % 64);
-    }
-    // One FIFO for all top-down levels; the frontier is `queue[head..]`.
-    let mut queue: Vec<u32> = Vec::with_capacity(n);
-    let mut head = 0;
-    // Frontier bitmaps, allocated on the first bottom-up switch.
+    // Top-down frontier `queue[..q_len]` and the buffer for the next one,
+    // swapped after each level. Zeroed allocations: only the pages the widest
+    // frontier touches get faulted in.
+    let mut queue = vec![0u32; n];
+    let mut next = vec![0u32; n];
+    let mut q_len = 1;
+    // Visited set and frontier bitmaps of the bottom-up levels, allocated on
+    // the first bottom-up switch. Until then top-down levels test and write
+    // only `dist`; from then on they keep `visited` up to date too.
+    let mut visited: Vec<u64> = Vec::new();
     let mut front: Vec<u64> = Vec::new();
     let mut nextb: Vec<u64> = Vec::new();
-    let mut isolated_folded = false;
 
-    set_bit(&mut visited, src);
     dist[src as usize] = 0;
-    queue.push(src);
-    // Arcs incident to unvisited vertices or to the current frontier.
+    queue[0] = src;
+    // Arcs incident to unvisited vertices or to the current frontier. Exact
+    // unless `m_open_stale`: levels whose frontier cannot trigger a switch
+    // skip the degree sum, and the next switch test recomputes it from `dist`.
     let mut m_open = g.m() as u64;
+    let mut m_open_stale = false;
     // Exact arc count of the current frontier, when already known.
     let mut m_front: Option<u64> = None;
     let mut n_f = 1u64;
@@ -200,34 +204,28 @@ fn direction_optimizing(g: &Csr, src: u32, p: DoParams, mut trace: Option<&mut V
             // m_f <= n_f * max_deg, so skip the exact degree sum (a pass over
             // the frontier) while even that bound cannot trigger the switch.
             let bound = n_f.saturating_mul(max_deg);
-            let switch = bound > floor
-                && bound.saturating_mul(alpha.saturating_add(1)) > m_open
-                && {
-                    let m_f = *m_front.get_or_insert_with(|| queue[head..].iter().map(|&v| deg(v)).sum());
+            let switch = bound > floor && {
+                if m_open_stale {
+                    m_open = open_arcs(offsets, &dist, level);
+                    m_open_stale = false;
+                }
+                bound.saturating_mul(alpha.saturating_add(1)) > m_open && {
+                    let m_f = *m_front.get_or_insert_with(|| queue[..q_len].iter().map(|&v| deg(v)).sum());
                     m_f > floor && m_f.saturating_mul(alpha) > m_open - m_f
-                };
+                }
+            };
             if switch {
                 // Queue → bitmap.
                 if front.is_empty() {
+                    visited = vec![0u64; words];
                     front = vec![0u64; words];
                     nextb = vec![0u64; words];
+                    init_visited(&mut visited, &dist, offsets);
                 } else {
                     front.fill(0);
                 }
-                for &v in &queue[head..] {
+                for &v in &queue[..q_len] {
                     set_bit(&mut front, v);
-                }
-                if !isolated_folded {
-                    isolated_folded = true;
-                    for (w, word) in visited.iter_mut().enumerate() {
-                        let base = w * 64;
-                        let o = &offsets[base..=(base + 64).min(n)];
-                        let mut iso = 0u64;
-                        for (i, pair) in o.windows(2).enumerate() {
-                            iso |= ((pair[0] == pair[1]) as u64) << i;
-                        }
-                        *word |= iso;
-                    }
                 }
                 top_down = false;
                 continue;
@@ -236,13 +234,27 @@ fn direction_optimizing(g: &Csr, src: u32, p: DoParams, mut trace: Option<&mut V
             if let Some(t) = trace.as_deref_mut() {
                 t.push(Direction::TopDown);
             }
-            let expanded = top_down_level(g, &mut queue, &mut head, &mut visited, &mut dist, level);
-            if head == queue.len() {
+            let next_len = if visited.is_empty() {
+                top_down_level(g, &queue[..q_len], &mut next, &mut dist, level)
+            } else {
+                top_down_level_bitset(g, &queue[..q_len], &mut next, &mut visited, &mut dist, level)
+            };
+            if next_len == 0 {
                 break;
             }
-            m_open -= expanded;
+            // Arcs just scanned. Summed in a separate pass, not in the
+            // expansion loop (slower on x86, see top_down_level), and only
+            // while switching is possible: a high-diameter graph (grid) has
+            // thousands of small levels and never needs m_open.
+            match m_front {
+                Some(m_f) => m_open -= m_f,
+                None if bound > floor => m_open -= queue[..q_len].iter().map(|&v| deg(v)).sum::<u64>(),
+                None => m_open_stale = true,
+            }
+            std::mem::swap(&mut queue, &mut next);
+            q_len = next_len;
             m_front = None;
-            n_f = (queue.len() - head) as u64;
+            n_f = q_len as u64;
         } else {
             level += 1;
             if let Some(t) = trace.as_deref_mut() {
@@ -259,12 +271,12 @@ fn direction_optimizing(g: &Csr, src: u32, p: DoParams, mut trace: Option<&mut V
             n_f = count;
             if shrinking && count < n as u64 / beta {
                 // Bitmap → queue.
-                queue.clear();
-                head = 0;
+                q_len = 0;
                 for (w, &word) in front.iter().enumerate() {
                     let mut bits = word;
                     while bits != 0 {
-                        queue.push((w as u32) << 6 | bits.trailing_zeros());
+                        queue[q_len] = (w as u32) << 6 | bits.trailing_zeros();
+                        q_len += 1;
                         bits &= bits - 1;
                     }
                 }
@@ -275,34 +287,97 @@ fn direction_optimizing(g: &Csr, src: u32, p: DoParams, mut trace: Option<&mut V
     dist
 }
 
-/// Expands the frontier `queue[*head..]` (one level), appending the next
-/// frontier. Returns the number of arcs scanned. Kept out of line: inlined
-/// into the big driver, LLVM generated a loop ~1.7x slower on the grid.
+/// Expands the frontier `queue` (one level), writing the next frontier to
+/// the front of `next`. Returns the next frontier size. Used until the first
+/// bottom-up level.
+///
+/// The loop is the plain `dist`-testing queue loop, which on the grid on x86
+/// (Intel Core Ultra 9 275HX) ran faster than each of these, measured
+/// variant by variant: a visited-bitset test-and-set (neighbors `v - 1` and
+/// `v + 1` share a word, so the tests chain through the stores to it), a
+/// `Vec::push` instead of the indexed write, and summing degrees here
+/// instead of in a separate pass.
+///
+/// Kept out of line: inlined into the big driver, LLVM generated a loop
+/// ~1.7x slower on the grid.
 #[inline(never)]
-fn top_down_level(
+fn top_down_level(g: &Csr, queue: &[u32], next: &mut [u32], dist: &mut [u32], level: u32) -> usize {
+    let mut k = 0;
+    for &u in queue {
+        for &v in g.neighbors(u) {
+            if dist[v as usize] == UNREACHED {
+                dist[v as usize] = level;
+                next[k] = v;
+                k += 1;
+            }
+        }
+    }
+    k
+}
+
+/// [`top_down_level`] testing and updating the `visited` bitset, used after
+/// a bottom-up phase (`visited` must stay exact for later bottom-up levels).
+/// By then most tests hit visited vertices scattered over the graph, and
+/// the n/8-byte bitset stays in cache where the 4n-byte `dist` does not.
+#[inline(never)]
+fn top_down_level_bitset(
     g: &Csr,
-    queue: &mut Vec<u32>,
-    head: &mut usize,
+    queue: &[u32],
+    next: &mut [u32],
     visited: &mut [u64],
     dist: &mut [u32],
     level: u32,
-) -> u64 {
-    let end = queue.len();
-    let mut expanded = 0u64;
-    for i in *head..end {
-        let nb = g.neighbors(queue[i]);
-        expanded += nb.len() as u64;
-        for &v in nb {
+) -> usize {
+    let mut k = 0;
+    for &u in queue {
+        for &v in g.neighbors(u) {
             let (w, b) = ((v >> 6) as usize, 1u64 << (v & 63));
             if visited[w] & b == 0 {
                 visited[w] |= b;
                 dist[v as usize] = level;
-                queue.push(v);
+                next[k] = v;
+                k += 1;
             }
         }
     }
-    *head = end;
-    expanded
+    k
+}
+
+/// Arcs incident to the vertices at distance `level` (the current frontier)
+/// or unvisited; no vertex is farther than `level` yet.
+#[inline(never)]
+fn open_arcs(offsets: &[u32], dist: &[u32], level: u32) -> u64 {
+    dist.iter()
+        .zip(offsets.windows(2))
+        .map(|(&d, o)| if d >= level { u64::from(o[1] - o[0]) } else { 0 })
+        .sum()
+}
+
+/// Builds the visited set on the first bottom-up switch from `dist` (all
+/// top-down levels so far wrote only `dist`). Zero-degree vertices and the
+/// padding bits past n count as visited too, so `!visited` never yields them
+/// (their distance stays UNREACHED).
+///
+/// The flags go to bytes first, then each 8 bytes are packed into 8 bits by
+/// one multiply. Packing bit by bit (`bits |= flag << i`) took 1.2–3 ms per
+/// BFS on RMAT/ER on x86 (n = 2^20); this takes 0.3–0.4 ms.
+#[inline(never)]
+fn init_visited(visited: &mut [u64], dist: &[u32], offsets: &[u32]) {
+    for (w, (word, d)) in visited.iter_mut().zip(dist.chunks(64)).enumerate() {
+        let o = &offsets[w * 64..=w * 64 + d.len()];
+        let mut flags = [0u8; 64];
+        for ((f, &x), pair) in flags.iter_mut().zip(d).zip(o.windows(2)) {
+            *f = u8::from(x != UNREACHED) | u8::from(pair[0] == pair[1]);
+        }
+        let mut bits = if d.len() < 64 { !0u64 << d.len() } else { 0 };
+        for (j, b) in flags.as_chunks::<8>().0.iter().enumerate() {
+            // Byte j of x is 0 or 1; the product gathers byte j into bit
+            // 56 + j (all partial products are distinct powers of two).
+            let x = u64::from_le_bytes(*b);
+            bits |= (x.wrapping_mul(0x0102_0408_1020_4080) >> 56) << (8 * j);
+        }
+        *word = bits;
+    }
 }
 
 /// One bottom-up level: every unvisited vertex (set bits of `!visited`)

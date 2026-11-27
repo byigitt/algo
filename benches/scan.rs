@@ -65,7 +65,7 @@ fn bench_compact(c: &mut Criterion) {
         g.throughput(Throughput::Elements(n as u64));
         let mut offsets = vec![0u32; n];
         let mut out = vec![0u32; n];
-        #[cfg_attr(not(target_arch = "aarch64"), allow(unused_mut))]
+        #[cfg_attr(not(any(target_arch = "aarch64", target_arch = "x86_64")), allow(unused_mut))]
         let mut variants: Vec<(&str, Compactor)> = vec![
             ("two_pass_scalar", compact_two_pass),
             ("fused_scalar", compact_fused_scalar),
@@ -73,6 +73,9 @@ fn bench_compact(c: &mut Criterion) {
         ];
         #[cfg(target_arch = "aarch64")]
         variants.push(("fused_neon", compact_fused_neon));
+        // `compact` dispatches to the AVX2 kernel when the CPU has AVX2.
+        #[cfg(target_arch = "x86_64")]
+        variants.push(("fused_avx2", compact));
         for (name, f) in variants {
             g.bench_function(BenchmarkId::new(name, n), |b| {
                 b.iter(|| f(black_box(&values), black_box(&mask), &mut offsets, &mut out))

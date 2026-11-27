@@ -101,9 +101,14 @@ All variants share the `Csr`: 4(n+1) + 4·arcs bytes (`u32` offsets save 4n byte
 | `vecdeque` | ring buffer that doubles up to the largest pending range (≤ 4n, amortized) | ≤ 4 MiB |
 | `queue` | `Vec` FIFO reserved at 4n; only the touched pages (4 B × reached vertices) become resident | ≤ 4 MiB |
 | `bitset` | FIFO (≤ 4n) + visited bitset n/8 | 4.1 MiB |
-| `dir_opt` | FIFO (4 B × top-down-discovered vertices; empty on bottom-up levels) + visited n/8 + two frontier bitmaps n/4 (allocated on the first bottom-up switch only) | ≤ 4.4 MiB, typically ~1 MiB resident |
+| `dir_opt` | two frontier arrays 4n each (calloc'd, swapped per level; only touched pages resident) + visited n/8 and two frontier bitmaps n/4 (allocated on the first bottom-up switch; top-down levels before it test `dist`) | ≤ 8.4 MiB virtual, typically ~1–2 MiB resident |
 
 On rmat20 the top-down levels discover at most ~0.2 M vertices, so the resident FIFO stays under 1 MiB.
+
+Revision after the x86 run ([`x86.md`](x86.md)): the single FIFO with `Vec::push` and the
+in-loop degree sum were replaced by index-written double frontier arrays and a separate degree
+pass, because both cost ~1.5× on the 275HX E-cores. Same-process M4 comparison: grid 15.1 →
+13.9 ms, RMAT and ER unchanged (noisy, load 3–9). The tables above predate this revision.
 
 Relabeling keeps `new_of_old` (4n) and a second CSR while it builds (the original can be dropped afterwards). `hubs_first` copies the CSR once and keeps the same ids.
 
