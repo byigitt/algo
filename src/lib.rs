@@ -7,3 +7,4 @@ pub mod graph;
 pub mod sssp;
 pub mod sets;
 pub mod dsu;
+pub mod interp;

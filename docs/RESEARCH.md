@@ -29,3 +29,17 @@ Machines: Apple M4 (aarch64, NEON, 128 B lines) and Intel Core Ultra 9 275HX (x8
 - Duan et al. 2025 O(m log^{2/3} n) SSSP: faithful C++ evaluation shows Dijkstra 3–4× faster ([arXiv 2511.03007](https://arxiv.org/html/2511.03007v3)).
 - Generic substring search: `memchr::memmem` already SOTA.
 - SA-IS rewrite: `libsais` already SOTA (~16 KB extra space).
+
+## Wave 2 (space-focused; ranked)
+
+1. Fused compressed-integer consumption: StreamVByte/bitpacking decode → delta scan → consumer
+   without the expanded array. Plain NEON ports already exist (`bitpacking`, FastPFOR-rs,
+   streamvbyte 36–41 GB/s on M4 Max), so only the fusion is new.
+2. Bounded-workspace stable merge sort vs driftsort's n/2 buffer (GrailSort 164 vs 195 ms at
+   2047 keys; glidesort with constant scratch degrades to O(n log² n)).
+3. SIMD-pruned streaming top-k in O(k) memory vs `itertools::k_smallest` (heap / 2k buffer).
+4. Compact S3-FIFO / SIEVE caches (count ghost queue and index bytes, not just status bits).
+
+Rejected in wave 2: Elastic/Funnel hashing (NEON measurement: 12 % less memory but 12.7 vs
+5.3 ns hits), generic float parsing (fast-float already in core), plain filter ports (`xorf`,
+`qfilter` cover them).

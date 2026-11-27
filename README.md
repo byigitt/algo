@@ -1,0 +1,43 @@
+# algo
+
+Classic algorithms re-engineered to be faster and/or smaller than strong baselines, by
+transplanting tactics from other algorithms (cache-aware layouts, prefetching, branch-free
+selects, SIMD, interleaving independent streams, work skipping). Every variant is tested for
+exact agreement with its baseline. Research and rejected ideas: [`docs/RESEARCH.md`](docs/RESEARCH.md).
+Per-module write-ups, including what failed: [`docs/results/`](docs/results/).
+
+Machines: Apple M4 (aarch64 NEON) unless noted; Intel Core Ultra 9 275HX (x86_64 AVX2) for
+`sssp` and [`docs/results/x86.md`](docs/results/x86.md). Numbers were taken with other benchmarks
+running concurrently (≈ ±10–15 % noise); ratios are against a baseline measured in the same run.
+
+| Module | Problem | Baseline | Best variant | Speedup | Memory |
+|---|---|---|---|---|---|
+| `search` | sorted u32 lower bound, 2^25 keys | `partition_point` 226 ns | S+tree, batched 6.6 ns | 34× (11× single query) | +3–6 % |
+| `interp` | lower bound in place, uniform u32 2^20 | `partition_point` 48 ns | guarded SIP + 2^k radix table, 6.4 ns | 7.5× (beats S+tree, which needs a copy) | ≤ 6.25 % |
+| `interp` | lower bound in place, lognormal u32 2^24 | `partition_point` 244 ns | exponent-bucketed radix + guarded SIP, 18 ns | 13× | ≤ 6.25 %; paper's SIP is 3800× slower here |
+| `scan` | inclusive prefix sum u32, 2^20 | scalar 3.95 Gv/s | NEON + scalar streams in one loop, 10.5 Gv/s | 2.7× (1.37× over Lemire 2026) | 0 |
+| `scan` | stream compaction (filter → offsets) | two-pass 1.95 Gv/s | fused NEON, 6.4 Gv/s | 3.3× | no offsets array |
+| `dp` | subset-sum reachability, n=200, C=1e7 | u64 shift-OR bitset 6.25 ms | live prefix + saturated-block skip, 81.5 µs | 77× (636× vs byte DP) | 8× smaller than byte DP |
+| `graph` | BFS, RMAT scale 20 | queue BFS 56 ms | direction-optimizing + n/64 floor, 9 ms | 6.2× (15–17× with degree relabel) | bitsets n/8 |
+| `sssp` | integer SSSP, 1e6 nodes, w ≤ 1000 (x86) | `BinaryHeap` Dijkstra 180 ns/edge | Dial with block-pooled buckets, 47 ns/edge | 3.8× | queue 16.8 → 2.7 MB |
+| `sets` | sorted u32 intersection, 1e7 | branchless merge 1.97 ns/el | NEON 8×8 block merge + gallop dispatch, 0.40 | 5.0× | 0 |
+| `sets` | `dedup_sorted`, 1e7 | `Vec::dedup` 0.91 ns/el | NEON shifted compare + compaction, 0.13 | 7× | in place |
+| `dsu` | connected components, n=1e7, m=4e7 | petgraph `UnionFind` 20.1 ns/edge | Rem + splicing, branch-free, edge prefetch, 8.1 | 2.5× | 5 → 4 B/element |
+| `dsu` | Kruskal incl. sort, n=1e6, m=4e6 | petgraph 32.3 ns/edge | lazy weight buckets + Rem, 14.8 | 2.2× | 5 → 4 B/element |
+
+Notable findings:
+
+- Lemire's published NEON prefix sum (2026-03-08) computes the carry vector after updating the
+  carry, corrupting 4 of every 16 outputs ([`docs/results/scan.md`](docs/results/scan.md)).
+- On M4, prefetching to match the 128 B line (5 Eytzinger levels) loses to 64 B (4 levels).
+- Plain Beamer direction switching loses on high-diameter grids; requiring frontier arcs > n/64
+  before going bottom-up removes the regression.
+- The subset-sum wins come from skipping work, not codegen; with no saturation (residue
+  adversary) the gain over a plain bitset is 1.03×.
+
+## Running
+
+```sh
+cargo test --release --lib
+cargo bench --bench <search|scan|dp|graph|sssp|sets|dsu> -- --warm-up-time 1 --measurement-time 3
+```
