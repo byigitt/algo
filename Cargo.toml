@@ -140,3 +140,7 @@ harness = false
 [[bench]]
 name = "apsp"
 harness = false
+
+[[example]]
+name = "ks_replicate"
+path = "examples/ks_replicate.rs"
