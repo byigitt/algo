@@ -26,6 +26,8 @@ rapidfuzz = "0.5.0"
 triple_accel = "0.4.0"
 hyperloglogplus = "0.4.1"
 hyperloglockless = "0.5.0"
+bio = { version = "4.2.2", default-features = false }
+ndarray = "0.17.2"
 
 [profile.release]
 codegen-units = 1
@@ -126,3 +128,15 @@ path = "examples/ks_memory_sim.rs"
 [[example]]
 name = "ks_compare"
 path = "examples/ks_compare.rs"
+
+[[bench]]
+name = "viterbi"
+harness = false
+
+[[bench]]
+name = "shuffle"
+harness = false
+
+[[bench]]
+name = "apsp"
+harness = false

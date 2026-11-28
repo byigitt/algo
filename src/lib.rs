@@ -21,3 +21,6 @@ pub mod hll;
 pub mod lcedit;
 pub mod predict;
 pub mod oa;
+pub mod viterbi;
+pub mod shuffle;
+pub mod apsp;
