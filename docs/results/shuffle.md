@@ -12,9 +12,7 @@ algo::shuffle::shuffle_with(&mut v, &SCHEDULE_64_K2, || rng.next_u64());  // oth
 
 The library has no dependencies; any `rand::RngCore` plugs in through the closure.
 
-**Status: correctness fully verified on the Mac (below). Timings are pending (Windows run):** the
-Mac was in Low Power Mode during this work, so no benchmark sweep was run here. Only a seconds-long
-smoke run checked that the bench executes.
+**Status:** Correctness checks passed on the Mac and on Windows. The full Windows timings are reported below.
 
 ## Baseline
 
@@ -191,7 +189,7 @@ whole story: rand also pays one division and one remainder per die, and batched 
 64×64→128 multiply per die. On x86_64 that multiply is a single `mul`; on aarch64 it is `mul`
 plus `umulh`.
 
-## Timings — pending (Windows run)
+## Timings
 
 Sweep: RNG {`SmallRng` = Xoshiro256++, `StdRng` = ChaCha12} × element {`u8`, `u32`, `u64`,
 `[u8; 32]`} × n {1e2, 1e3, 1e4, 1e5, 1e6, 1e7}. Each criterion group `shuffle/<rng>/<elem>/<n>`
@@ -199,10 +197,63 @@ has `rand`, `batched`, `batched_k2` and `k1`, and each iteration reshuffles the 
 place. n = 1e2 to 1e5 is cache-resident (largest: 3.2 MB at 1e5 × 32 B). 1e6 × 32 B and 1e7 at
 every element size spill to DRAM (up to 320 MB).
 
-| rng | elem | n | rand ns/el | batched ns/el | batched_k2 | k1 | speedup |
-|---|---|---:|---:|---:|---:|---:|---:|
-| small | u64 | 1e3 | pending | pending | pending | pending | pending |
-| … | | | | | | | |
+Windows 11 (build 26200), Intel Core Ultra 9 275HX (8 P-cores, 16 E-cores), rustc 1.100.0, `x86_64-pc-windows-gnu`, release profile. The launching process was pinned to logical CPU 12 (P-core, CPUID leaf 0x1A type 0x40).
+Mean CPU use in the five one-second samples before launch (machine / CPU 12), in pass order, was 1.2% / 7.2%, 2.1% / 18.5%, 4.8% / 22.0% for SmallRng and 0.7% / 6.8%, 5.0% / 14.4%, 5.0% / 14.1% for StdRng.
+At 4.8% / 12.3% the initial unfiltered run projected about 45 minutes per sweep. It was stopped and excluded. Each reported pass used the documented RNG filters (`shuffle/small/`, `shuffle/std/`) with `SHUFFLE_FULL=1` and Criterion plots disabled (`--noplot`). All 192 cases ran in each pass. The b32 rows use 32-byte arrays.
+Warm-up was 0.5 s and the measurement target was 3 s per function. Each cell gives the median [min–max] of the three Criterion mean estimates in ns/element. Speedup is rand ÷ batched using the unrounded medians.
+
+| rng | element | n | rand | batched | batched_k2 | k1 | speedup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| small | u8 | 100 | 2.55 [2.50–2.74] | 0.67 [0.65–0.67] | 1.01 [1.01–1.15] | 1.78 [1.74–1.82] | 3.81× |
+| small | u8 | 1k | 2.15 [2.15–2.16] | 0.60 [0.60–0.61] | 0.90 [0.90–0.91] | 1.69 [1.69–1.71] | 3.61× |
+| small | u8 | 10k | 1.92 [1.87–1.94] | 0.59 [0.59–0.63] | 0.91 [0.90–1.00] | 1.70 [1.69–1.85] | 3.27× |
+| small | u8 | 100k | 2.48 [2.41–2.49] | 0.74 [0.72–0.74] | 1.00 [0.99–1.00] | 1.85 [1.84–1.85] | 3.36× |
+| small | u8 | 1M | 2.38 [2.24–2.39] | 0.96 [0.96–0.99] | 1.08 [1.06–1.11] | 1.90 [1.90–1.91] | 2.46× |
+| small | u8 | 10M | 3.04 [3.00–3.05] | 1.34 [1.33–1.36] | 1.34 [1.34–1.37] | 2.20 [2.20–2.22] | 2.28× |
+| small | u32 | 100 | 2.31 [2.31–2.39] | 0.71 [0.70–0.72] | 1.13 [1.10–1.14] | 1.82 [1.79–1.96] | 3.24× |
+| small | u32 | 1k | 1.97 [1.96–2.02] | 0.65 [0.64–0.70] | 0.95 [0.94–1.09] | 1.65 [1.64–1.87] | 3.01× |
+| small | u32 | 10k | 1.83 [1.81–1.83] | 0.61 [0.59–0.64] | 0.97 [0.84–0.98] | 1.77 [1.61–1.78] | 3.00× |
+| small | u32 | 100k | 2.41 [2.40–2.42] | 0.76 [0.75–0.80] | 0.98 [0.97–0.98] | 1.81 [1.81–1.82] | 3.17× |
+| small | u32 | 1M | 2.37 [2.37–2.41] | 1.01 [1.00–1.03] | 1.08 [1.06–1.09] | 1.87 [1.87–1.88] | 2.35× |
+| small | u32 | 10M | 5.93 [5.89–6.01] | 3.33 [3.25–3.37] | 3.53 [3.32–3.56] | 4.38 [4.29–4.47] | 1.78× |
+| small | u64 | 100 | 2.31 [2.29–2.36] | 0.71 [0.70–0.73] | 1.23 [1.11–1.26] | 1.76 [1.75–1.82] | 3.27× |
+| small | u64 | 1k | 1.99 [1.97–1.99] | 0.67 [0.67–0.71] | 0.94 [0.94–1.06] | 1.66 [1.65–1.67] | 2.98× |
+| small | u64 | 10k | 1.88 [1.86–1.89] | 0.63 [0.62–0.64] | 0.98 [0.97–0.98] | 1.80 [1.79–1.80] | 2.96× |
+| small | u64 | 100k | 2.46 [2.45–2.48] | 0.84 [0.84–0.88] | 1.00 [0.99–1.01] | 1.84 [1.84–1.85] | 2.91× |
+| small | u64 | 1M | 2.87 [2.85–2.88] | 1.15 [1.14–1.18] | 1.21 [1.19–1.22] | 1.93 [1.92–1.95] | 2.51× |
+| small | u64 | 10M | 13.55 [13.09–13.70] | 7.70 [7.38–8.12] | 7.49 [7.39–8.08] | 9.39 [9.05–9.61] | 1.76× |
+| small | b32 | 100 | 2.79 [2.67–2.81] | 1.01 [1.01–1.03] | 1.69 [1.68–1.78] | 2.35 [2.26–2.38] | 2.75× |
+| small | b32 | 1k | 2.48 [2.43–2.49] | 1.07 [0.97–1.08] | 1.49 [1.46–1.52] | 2.14 [2.12–2.17] | 2.32× |
+| small | b32 | 10k | 2.65 [2.45–2.71] | 1.32 [1.17–1.44] | 1.52 [1.43–1.55] | 2.11 [2.09–2.12] | 2.00× |
+| small | b32 | 100k | 3.09 [3.06–3.12] | 1.44 [1.40–1.49] | 1.62 [1.59–1.65] | 2.27 [2.26–2.28] | 2.15× |
+| small | b32 | 1M | 5.78 [5.69–5.83] | 4.48 [4.30–4.49] | 4.66 [4.53–5.02] | 5.42 [5.15–6.06] | 1.29× |
+| small | b32 | 10M | 28.32 [27.96–32.72] | 14.93 [14.90–16.68] | 14.90 [14.74–16.57] | 16.82 [16.60–18.65] | 1.90× |
+| std | u8 | 100 | 2.81 [2.74–2.91] | 0.88 [0.87–0.88] | 1.84 [1.81–1.85] | 2.73 [2.72–2.74] | 3.21× |
+| std | u8 | 1k | 2.37 [2.30–2.37] | 0.86 [0.83–0.86] | 1.45 [1.45–1.47] | 2.76 [2.73–2.80] | 2.76× |
+| std | u8 | 10k | 2.34 [2.22–2.40] | 0.85 [0.84–0.86] | 1.38 [1.38–1.39] | 2.77 [2.76–2.79] | 2.76× |
+| std | u8 | 100k | 2.96 [2.93–2.97] | 0.96 [0.96–1.00] | 1.42 [1.42–1.44] | 3.32 [3.28–3.86] | 3.09× |
+| std | u8 | 1M | 2.84 [2.76–2.86] | 1.49 [1.38–1.52] | 1.61 [1.57–1.72] | 3.71 [3.60–3.73] | 1.91× |
+| std | u8 | 10M | 3.58 [3.50–3.59] | 2.02 [1.86–2.02] | 2.06 [1.85–2.06] | 4.03 [4.01–4.06] | 1.78× |
+| std | u32 | 100 | 2.56 [2.53–2.57] | 0.97 [0.97–1.00] | 1.72 [1.71–1.79] | 2.70 [2.69–2.70] | 2.64× |
+| std | u32 | 1k | 2.23 [2.22–2.23] | 0.91 [0.90–0.99] | 1.55 [1.55–1.66] | 2.59 [2.58–3.55] | 2.45× |
+| std | u32 | 10k | 2.17 [2.16–2.25] | 0.84 [0.84–0.91] | 1.37 [1.37–1.40] | 2.34 [2.32–3.42] | 2.58× |
+| std | u32 | 100k | 2.94 [2.93–2.97] | 1.13 [1.12–1.16] | 1.64 [1.60–1.65] | 3.48 [3.47–3.48] | 2.59× |
+| std | u32 | 1M | 2.93 [2.93–2.94] | 1.71 [1.71–1.75] | 1.93 [1.91–1.96] | 3.58 [3.57–3.63] | 1.72× |
+| std | u32 | 10M | 6.47 [6.35–6.93] | 3.97 [3.75–4.09] | 3.86 [3.82–3.94] | 5.91 [5.69–6.23] | 1.63× |
+| std | u64 | 100 | 2.61 [2.55–2.68] | 0.95 [0.95–0.96] | 1.71 [1.71–1.71] | 2.70 [2.68–2.71] | 2.74× |
+| std | u64 | 1k | 2.27 [2.21–2.51] | 0.91 [0.90–1.02] | 1.54 [1.54–1.55] | 2.64 [2.60–2.64] | 2.50× |
+| std | u64 | 10k | 2.21 [2.19–2.21] | 0.89 [0.89–0.94] | 1.45 [1.45–1.49] | 2.95 [2.71–3.03] | 2.48× |
+| std | u64 | 100k | 2.97 [2.97–2.97] | 1.42 [1.39–1.47] | 1.79 [1.79–1.82] | 3.05 [3.00–3.06] | 2.10× |
+| std | u64 | 1M | 3.40 [3.38–3.41] | 1.85 [1.85–1.92] | 2.03 [2.03–2.08] | 3.42 [3.26–3.53] | 1.83× |
+| std | u64 | 10M | 13.05 [12.73–13.75] | 7.17 [7.09–7.43] | 7.33 [7.27–7.33] | 9.42 [9.37–9.43] | 1.82× |
+| std | b32 | 100 | 3.04 [2.90–3.05] | 1.40 [1.39–1.40] | 2.20 [2.19–2.23] | 3.05 [3.01–3.09] | 2.18× |
+| std | b32 | 1k | 2.77 [2.66–2.81] | 1.22 [1.19–1.25] | 1.93 [1.92–1.98] | 3.15 [2.93–4.19] | 2.27× |
+| std | b32 | 10k | 3.07 [3.06–3.44] | 1.68 [1.68–1.83] | 2.33 [2.29–2.36] | 3.24 [3.08–3.46] | 1.83× |
+| std | b32 | 100k | 3.76 [3.67–3.76] | 2.03 [2.02–2.03] | 2.46 [2.43–2.50] | 3.30 [3.25–3.46] | 1.85× |
+| std | b32 | 1M | 6.19 [6.18–6.37] | 4.94 [4.79–5.00] | 4.97 [4.96–5.35] | 6.26 [6.03–6.53] | 1.25× |
+| std | b32 | 10M | 30.76 [30.58–30.95] | 15.89 [15.25–16.29] | 15.91 [15.12–16.38] | 17.27 [17.14–17.38] | 1.94× |
+
+**x86 verdict.** The paper schedule beat rand in all 48 comparisons, by 1.29–3.81× with SmallRng and 1.25–3.21× with StdRng. Its smallest lead with either RNG was at one million 32-byte elements. At ten million elements it still beat rand by 1.63–2.28×. The two-die schedule had a lower median in three of those largest cases (SmallRng u64 and b32, StdRng u32), with overlapping three-pass ranges in all three.
 
 The Mac smoke run (Low Power Mode, a single 0.2 s sample; it only shows that the bench runs and is
 not a result): `small/u32/1000` rand 3.57 µs, batched 1.36 µs.
@@ -218,8 +269,7 @@ not a result): `small/u32/1000` rand 3.57 µs, batched 1.36 µs.
   random targets ahead (the indices of the next batch are known early) is the obvious next lever;
   it is not implemented.
 - **rand may win.** Possible cases: small n with ChaCha12, where rand's 32-bit draws per die are
-  cheap from the buffer and few in number, and DRAM-bound sizes. That will show only in the
-  Windows run.
+  cheap from the buffer and few in number, and DRAM-bound sizes. See the Windows timings above.
 - **Different random stream.** The output differs from rand's for the same seed. Code that relies
   on rand's exact shuffle output (seeded reproducibility across libraries) cannot switch
   transparently.

@@ -4,10 +4,7 @@ Module: `src/apsp/` (`mod.rs` API, petgraph-compatible initialisation, scalar ba
 fallbacks; `kernel.rs` blocked schedule and register-tiled micro-kernels; `neon.rs`, `avx2.rs`
 min-plus lanes; `tests.rs`). Bench: `benches/apsp.rs`.
 
-**Status:** correctness is complete and verified on the M4 (tests below, clippy, x86_64 check).
-Timing tables are **pending (Windows run)**: the Mac was in Low Power Mode with a load average
-around 33 when this was written, so no timing from it is reported as a result. Only the memory
-column (allocator byte counts, independent of clock speed) and a smoke run were taken here.
+**Status:** Correctness checks passed on the M4 and on Windows with AVX2. The Windows timings and block-size sweep are reported below.
 
 ## Baselines
 
@@ -183,7 +180,7 @@ are exact apart from allocator rounding.
 | implementation | peak at n = 256 | formula |
 |---|---:|---|
 | petgraph `floyd_warshall` | 1.88 MiB | `n²·4 + n·24` matrix + hashbrown map: `next_pow2(n²·8/7)` buckets × (12 B entry + 1 B control) |
-| petgraph `floyd_warshall_path` | (pending, bench row added) | above + `n²·16 + n·24` (`Vec<Vec<Option<usize>>>`) |
+| petgraph `floyd_warshall_path` | 2.89 MiB (Windows) | above + `n²·16 + n·24` (`Vec<Vec<Option<usize>>>`) |
 | petgraph HashMap output alone | 1.63 MiB | 131,072 buckets × 13 B |
 | checked / naive contiguous | 0.25 MiB | `n²·4` |
 | **blocked SIMD i32** | **0.25 MiB** | `N²·4`, N = ⌈n/16⌉·16 (7.5× less than petgraph here) |
@@ -224,23 +221,55 @@ cargo bench --bench apsp -- "b=32"       # block-size sweep only
 ```
 
 Every case asserts its output equal to petgraph (or, above `APSP_PETGRAPH_MAX`, to the checked
-replay) before it is timed. Columns: median ms, min ms, **G relax/s = n³ / median** (the
+replay) before it is timed. Columns: median ms, min ms, max ms, **G relax/s = n³ / median** (the
 "GFLOP-equivalent": one relaxation = one add + one min), peak MiB.
 
 ## Results
 
-**Pending (Windows run).** Fill from `apsp_full.txt`. Tables to report:
+Windows 11 (build 26200), Intel Core Ultra 9 275HX (8 P-cores, 16 E-cores), rustc 1.100.0, `x86_64-pc-windows-gnu`, release profile. The launching process was pinned to logical CPU 12 (P-core, CPUID leaf 0x1A type 0x40).
+Mean CPU use in the five one-second samples before launch (machine / CPU 12) was 7.2% / 16.8%.
+The full sweep used one warm-up and three timed runs per case. Times are median [min–max] in ms.
+Cases with max/min > 1.10 were repeated once on the same graph. The table uses the repeat for those cases.
+24 of 110 cases were repeated. 10 reported ranges still exceeded 10% at displayed precision.
 
-| graph | n | petgraph total | petgraph kernel (replica) | petgraph HashMap only | naive contiguous | checked contiguous | blocked SIMD (best b) | G relax/s blocked | speedup vs petgraph total / vs naive |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| dense | 256 | pending | pending | pending | pending | pending | pending | pending | pending |
-| dense | 512 | pending | | | | | | | |
-| dense | 1024 | pending | | | | | | | |
-| dense | 2048 | pending | | | | | | | |
-| sparse | 256–2048 | pending | | | | | | | |
+| graph | n | petgraph total | petgraph kernel | HashMap only | naive | checked | best blocked (b) | G relax/s | speedup vs total / naive |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| dense | 256 | 13.02 [12.87–13.09] | 12.2 [12.16–12.44] | 0.65 [0.62–0.66] | 3.03 [2.9–3.18] | 9.19 [9.19–9.55] | 0.74 [0.73–0.74] (32) | 22.81 | 17.59× / 4.09× |
+| dense | 512 | 92.65 [91.33–94.59] | 90.77 [89.55–91.47] | 2.42 [2.25–2.63] | 24.3 [24.16–24.54] | 65.54 [65.34–66.04] | 6 [5.98–6.01] (256) | 22.37 | 15.44× / 4.05× |
+| dense | 1024 | 652.62 [650.26–654.6] | 640.49 [639.91–642.6] | 11.89 [11.8–12.03] | 191.55 [189.5–191.7] | 451.04 [449.95–451.06] | 50.29 [49.98–50.53] (32) | 21.35 | 12.98× / 3.81× |
+| dense | 2048 | 4,868.62 [4,830.34–4,987.91] | 4,785.74 [4,763.14–4,897.59] | 65.76 [65.14–66.06] | 1,597.51 [1,585.41–1,654.13] | 3,309.46 [3,288.94–3,417.63] | 394.66 [394.07–395.69] (256) | 21.77 | 12.34× / 4.05× |
+| sparse | 256 | 12.52 [12.28–14.27] | 11.71 [11.67–15.42] | 0.59 [0.59–0.59] | 2.89 [2.86–3.35] | 8.83 [8.76–10.86] | 0.71 [0.7–0.71] (32) | 23.78 | 17.63× / 4.07× |
+| sparse | 512 | 83.67 [83.16–84.26] | 82.05 [81.8–83.2] | 2.39 [2.31–2.42] | 23.92 [23.82–23.98] | 59.55 [59.44–62.79] | 5.84 [5.83–5.96] (256) | 22.99 | 14.33× / 4.10× |
+| sparse | 1024 | 626.14 [624.33–626.24] | 622.43 [619.98–623.2] | 11.62 [11.37–12.17] | 190 [189.95–193.81] | 439.23 [436.87–453.95] | 49.83 [49.56–50.4] (32) | 21.55 | 12.57× / 3.81× |
+| sparse | 2048 | 5,295.92 [5,290.14–5,480.37] | 6,038.44 [5,797.94–6,251.51] | 69.14 [69–71.05] | 1,583.6 [1,582.89–1,624.3] | 3,656.38 [3,614.48–3,744.55] | 385.61 [385.55–390.73] (256) | 22.28 | 13.73× / 4.11× |
 
-Block size sweep (b ∈ {32, 64, 128, 256}) per n, i64 rows, and paths vs petgraph
-`floyd_warshall_path`: pending.
+**Block-size sweep, i32 (ms)**
+
+| graph | n | b = 32 | b = 64 | b = 128 | b = 256 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| dense | 256 | 0.74 [0.73–0.74] | 0.84 [0.84–0.84] | 0.89 [0.89–0.9] | 1.01 [1–1.02] |
+| dense | 512 | 6.07 [5.99–6.16] | 6.22 [6.16–6.35] | 6.32 [6.31–6.37] | 6 [5.98–6.01] |
+| dense | 1024 | 50.29 [49.98–50.53] | 58.39 [58.25–59.31] | 63.81 [63.31–64.75] | 54.4 [53.16–55.2] |
+| dense | 2048 | 555.64 [544.63–557.02] | 505.94 [497.14–508.87] | 467.55 [466.83–467.8] | 394.66 [394.07–395.69] |
+| sparse | 256 | 0.71 [0.7–0.71] | 0.8 [0.8–0.8] | 0.86 [0.86–0.92] | 0.96 [0.96–0.97] |
+| sparse | 512 | 6.14 [6.01–6.19] | 6.03 [5.98–6.04] | 6.18 [6.15–6.28] | 5.84 [5.83–5.96] |
+| sparse | 1024 | 49.83 [49.56–50.4] | 57.65 [57.19–59.02] | 62.36 [62.27–63.36] | 52.08 [51.83–52.11] |
+| sparse | 2048 | 485.66 [482.43–487.21] | 461.26 [448.18–469.69] | 463.99 [454.2–475.42] | 385.61 [385.55–390.73] |
+
+**i64 distances and i32 paths (ms)**. The harness times i64 petgraph through n = 1024.
+
+| graph | n | i64 petgraph | i64 naive | i64 blocked | petgraph paths | blocked paths |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| dense | 256 | 13.69 [13.42–15.33] | 6.42 [6.42–6.68] | 2.58 [2.58–2.59] | 14.89 [13.96–17.56] | 5.09 [5.07–5.1] |
+| dense | 512 | 92.99 [91.69–93.32] | 49.51 [49.22–52.96] | 22.67 [22.33–22.79] | 97.64 [96.59–99.42] | 42.29 [42.25–43.53] |
+| dense | 1024 | 685.57 [683.97–687.94] | 396.3 [396.06–397.85] | 192.19 [191.26–198.61] | 691.51 [691.34–694.59] | 329.48 [325.48–330.03] |
+| dense | 2048 | — | 7,510.13 [7,358.92–7,659.18] | 1,881.41 [1,872.09–1,907.09] | 5,099.54 [5,098.61–5,535.77] | 3,133.53 [3,077.15–3,576.41] |
+| sparse | 256 | 16.49 [13.46–16.93] | 6.54 [6.42–9.02] | 2.75 [2.75–2.76] | 13.46 [13.28–13.95] | 4.1 [4.09–4.12] |
+| sparse | 512 | 90.47 [86.67–91.36] | 50.92 [50.65–50.98] | 22.93 [22.84–24.76] | 90.88 [90.4–91.5] | 42.26 [41.77–42.7] |
+| sparse | 1024 | 666.86 [664.7–667.09] | 395.94 [395.14–396.35] | 191.29 [190.2–191.73] | 683.1 [672.63–707.08] | 324.62 [316.48–325.49] |
+| sparse | 2048 | — | 6,544.67 [6,334.19–6,837.27] | 1,844.31 [1,803.1–1,855.67] | 5,684.54 [5,654.86–6,042.08] | 3,115.67 [3,093.25–3,183.42] |
+
+**x86 verdict.** The lowest median on both graph families came from b = 32 at n = 256 and 1024, and b = 256 at n = 512 and 2048. The dense n = 512 ranges for those two settings overlap. If using one block size across this grid, b = 256 gives the lowest sum of medians. With the per-size choice, i32 beats petgraph by 12.34–17.63× and the naive contiguous loop by 3.81–4.11×. Path reconstruction narrows the lead over petgraph to 1.63–3.28× and takes 5.77–8.08× as long as our best distance-only run.
 
 Smoke run on the M4 for orientation only: Low Power Mode, load average 33.9, 1 run each, **not
 a result**. At n = 256 dense: petgraph total 45.8 ms (HashMap 0.9 ms of it), naive contiguous
@@ -263,9 +292,7 @@ over b is part of the bench.
 - **Limits.**
   - Single-threaded, as is petgraph. Blocked FW parallelises phase 3 trivially; not done.
   - Phases 1–2 are row-streaming (load, op, store per vector), not register-tiled, so small n
-    favours small b. The default b = 64 is provisional until the Windows sweep picks it per n.
+    favours small b. See the Windows block-size sweep above for the measured choice at each n.
   - AVX2 i32 needs 3 ALU ops per 8 relaxations (no saturating add); i64 AVX2 needs 5.
   - The path variant is i32-only: an i64 key would need i128.
-  - The x86 kernels were checked for compilation and codegen only. Their correctness on real
-    AVX2 hardware rests on the same generic code as the NEON path (tested) and on the `lim`
-    argument above. The Windows run asserts every output against petgraph before timing.
+  - On Windows the AVX2 dispatch passed the release tests, including overflow and negative-cycle cases. The full sweep also checked distances against the reference.

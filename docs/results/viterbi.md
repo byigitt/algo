@@ -161,9 +161,36 @@ variant is dominated by the path, so the reduction stops at about 5–6×.
 
 ## Time
 
-**Pending (Windows run).** The parent will run the full sweep on the x86_64 box.
+Windows 11 (build 26200), Intel Core Ultra 9 275HX (8 P-cores, 16 E-cores), rustc 1.100.0, `x86_64-pc-windows-gnu`, release profile. The launching process was pinned to logical CPU 12 (P-core, CPUID leaf 0x1A type 0x40).
+Mean CPU use in the five one-second samples before launch (machine / CPU 12) was 6.9% / 6.9%.
+Full sweep, three timed runs per variant following an untimed memory and correctness run. Times are median [min–max] in ms. A dash marks bio cases above the default work limit (2 billion state pairs).
 
-The only timings so far come from the short smoke run on the M4. That run was in Low Power Mode,
+| N | T | bio ms | viterbi ms | checkpointed ms | speedup vs bio (viterbi / checkpointed) | checkpointed ÷ viterbi |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 1k | 0.011 [0.010–0.014] | 0.011 [0.010–0.012] | 0.021 [0.020–0.022] | 1.04× / 0.54× | 1.91× |
+| 2 | 10k | 0.327 [0.323–0.333] | 0.153 [0.150–0.153] | 0.241 [0.239–0.244] | 2.14× / 1.35× | 1.58× |
+| 2 | 100k | 2.731 [2.676–2.800] | 1.067 [0.984–1.178] | 2.022 [1.867–2.030] | 2.56× / 1.35× | 1.90× |
+| 2 | 1M | 25.396 [24.715–26.640] | 11.855 [11.208–13.286] | 20.223 [19.739–21.561] | 2.14× / 1.26× | 1.71× |
+| 4 | 1k | 0.055 [0.054–0.060] | 0.024 [0.023–0.026] | 0.036 [0.034–0.041] | 2.29× / 1.56× | 1.47× |
+| 4 | 10k | 0.572 [0.570–0.615] | 0.288 [0.285–0.342] | 0.407 [0.400–0.410] | 1.99× / 1.40× | 1.42× |
+| 4 | 100k | 5.679 [5.319–6.182] | 2.466 [2.372–2.485] | 3.919 [3.761–3.943] | 2.30× / 1.45× | 1.59× |
+| 4 | 1M | 56.343 [56.078–58.753] | 25.931 [24.327–26.463] | 40.463 [39.442–42.583] | 2.17× / 1.39× | 1.56× |
+| 16 | 1k | 0.485 [0.476–0.501] | 0.178 [0.168–0.238] | 0.231 [0.219–0.287] | 2.72× / 2.10× | 1.29× |
+| 16 | 10k | 4.699 [4.682–4.700] | 1.576 [1.564–4.327] | 2.234 [2.174–2.276] | 2.98× / 2.10× | 1.42× |
+| 16 | 100k | 53.059 [52.407–55.248] | 18.144 [17.528–18.996] | 24.085 [23.838–26.260] | 2.92× / 2.20× | 1.33× |
+| 16 | 1M | 493.798 [493.748–496.078] | 158.606 [158.558–159.527] | 220.024 [219.898–220.360] | 3.11× / 2.24× | 1.39× |
+| 64 | 1k | 7.001 [6.967–7.027] | 2.365 [2.323–2.521] | 3.015 [2.976–3.151] | 2.96× / 2.32× | 1.27× |
+| 64 | 10k | 71.974 [71.534–72.298] | 24.666 [24.506–24.951] | 31.708 [31.544–31.721] | 2.92× / 2.27× | 1.29× |
+| 64 | 100k | 718.422 [710.697–726.026] | 237.097 [236.823–237.224] | 306.178 [305.877–307.195] | 3.03× / 2.35× | 1.29× |
+| 64 | 1M | — | 2,494.203 [2,491.839–2,495.975] | 3,189.564 [3,189.537–3,205.322] | — / — | 1.28× |
+| 256 | 1k | 101.621 [101.238–102.078] | 23.868 [23.730–24.367] | 33.340 [33.224–34.068] | 4.26× / 3.05× | 1.40× |
+| 256 | 10k | 1,024.266 [1,017.742–1,028.100] | 245.038 [244.798–249.844] | 345.059 [344.108–358.782] | 4.18× / 2.97× | 1.41× |
+| 256 | 100k | — | 2,411.857 [2,392.920–2,413.883] | 3,415.971 [3,398.148–3,459.914] | — / — | 1.42× |
+| 256 | 1M | — | 23,741.636 [23,324.540–23,888.558] | 33,129.868 [32,932.655–33,232.091] | — / — | 1.40× |
+
+**x86 verdict.** At two states and 1,000 steps, bio and viterbi had overlapping ranges, and checkpointing took nearly twice as long as bio. At N ≥ 4, viterbi was 1.99–4.26× faster than bio wherever both ran. Checkpointing cost 27–91% in time relative to viterbi across the grid. At 256 states and one million steps it cut measured peak heap from 264.01 MB to 9.46 MB, with median time rising from 23.74 s to 33.13 s.
+
+The earlier timings below come from the short smoke run on the M4. That run was in Low Power Mode,
 with other agents' jobs running and a load average of 3.75 / 5.13 / 4.39. It used 3 repetitions
 with the median reported. These numbers are not trustworthy and show only that the bench works:
 

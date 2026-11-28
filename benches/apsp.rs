@@ -2,7 +2,7 @@
 //!
 //! Plain timing harness (petgraph at n = 2048 takes seconds per run, too slow
 //! for criterion's 10-sample minimum). Each case: 1 untimed warm-up, then
-//! `reps` timed runs; prints median and min, n³ relaxations per second, and
+//! `reps` timed runs; prints median, min and max, n³ relaxations per second, and
 //! peak heap bytes from a counting allocator. Every output is checked equal
 //! to petgraph's (or to the blocked result where petgraph is skipped).
 //!
@@ -140,8 +140,8 @@ struct Opts {
     petgraph_max: usize,
 }
 
-/// Times `f` (warm-up + reps); returns (median s, min s, peak bytes of one run).
-fn time<T>(reps: usize, mut f: impl FnMut() -> T) -> (f64, f64, usize) {
+/// Times `f` (warm-up + reps); returns (median s, min s, max s, peak bytes of one run).
+fn time<T>(reps: usize, mut f: impl FnMut() -> T) -> (f64, f64, f64, usize) {
     let base = LIVE.load(Ordering::Relaxed);
     PEAK.store(base, Ordering::Relaxed);
     drop(black_box(f()));
@@ -156,19 +156,24 @@ fn time<T>(reps: usize, mut f: impl FnMut() -> T) -> (f64, f64, usize) {
         })
         .collect();
     t.sort_by(f64::total_cmp);
-    (t[t.len() / 2], t[0], peak)
+    (t[t.len() / 2], t[0], t[t.len() - 1], peak)
 }
 
-fn report(o: &Opts, graph: &str, n: usize, case: &str, f: impl FnOnce(usize) -> (f64, f64, usize)) {
+fn report(o: &Opts, graph: &str, n: usize, case: &str, mut f: impl FnMut(usize) -> (f64, f64, f64, usize)) {
     if o.filter.as_deref().is_some_and(|p| !case.contains(p)) {
         return;
     }
-    let (med, min, peak) = f(o.reps);
+    let (mut med, mut min, mut max, mut peak) = f(o.reps);
+    if max > 1.1 * min {
+        eprintln!("Repeating {graph} {n} {case} (first median {med:.6} s, range {min:.6}–{max:.6} s)");
+        (med, min, max, peak) = f(o.reps);
+    }
     let g = (n as f64).powi(3) / med / 1e9;
     println!(
-        "| {graph} | {n} | {case} | {:.2} | {:.2} | {g:.2} | {:.2} |",
+        "| {graph} | {n} | {case} | {:.2} | {:.2} | {:.2} | {g:.2} | {:.2} |",
         med * 1e3,
         min * 1e3,
+        max * 1e3,
         peak as f64 / (1 << 20) as f64
     );
 }
@@ -275,9 +280,9 @@ fn main() {
     if let Ok(out) = std::process::Command::new("sysctl").args(["-n", "vm.loadavg"]).output() {
         println!("loadavg {}", String::from_utf8_lossy(&out.stdout).trim());
     }
-    println!("reps {} (median, min of timed runs after 1 warm-up)", o.reps);
-    println!("| graph | n | case | median ms | min ms | G relax/s (n³/median) | peak MiB |");
-    println!("|---|---:|---|---:|---:|---:|---:|");
+    println!("reps {} (median, min, max after 1 warm-up; repeated once if max/min > 1.10)", o.reps);
+    println!("| graph | n | case | median ms | min ms | max ms | G relax/s (n³/median) | peak MiB |");
+    println!("|---|---:|---|---:|---:|---:|---:|---:|---:|");
     let mut rng = StdRng::seed_from_u64(42);
     for &n in &sizes {
         let e = dense(&mut rng, n);
