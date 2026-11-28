@@ -144,3 +144,7 @@ harness = false
 [[example]]
 name = "ks_replicate"
 path = "examples/ks_replicate.rs"
+
+[[example]]
+name = "ks_combined"
+path = "examples/ks_combined.rs"
