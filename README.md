@@ -11,7 +11,9 @@ Machines: Apple M4 (aarch64 NEON) unless noted; Intel Core Ultra 9 275HX (x86_64
 machine on 2026-11-27: one bench process at a time, each case run 3 times, median reported, 1-min
 load average recorded before every run (1.5–2.4) and runs disturbed by other jobs discarded; every
 run lies within 8 % of its median, most within 2 % (min/max and loads: [`docs/results/rebench.md`](docs/results/rebench.md)).
-The `sssp` row (x86) was not re-measured. Ratios are against a baseline measured in the same run.
+The `sssp` row (x86) was not re-measured. The `apsp`, `viterbi` and `shuffle` rows (marked x86) were
+measured on the Intel machine, pinned to one P-core, 3 runs, median. Ratios are against a baseline
+measured in the same run.
 
 | Module | Problem | Baseline | Best variant | Speedup | Memory |
 |---|---|---|---|---|---|
@@ -39,6 +41,9 @@ The `sssp` row (x86) was not re-measured. Ratios are against a baseline measured
 | `sets` | `dedup_sorted`, 1e7 | `Vec::dedup` 0.85 ns/el | NEON shifted compare + compaction, 0.124 | 6.8× | in place |
 | `dsu` | connected components, n=1e7, m=4e7 | petgraph `UnionFind` 18.1 ns/edge | Rem + splicing, branch-free, edge prefetch, 6.3 | 2.9× | 5 → 4 B/element |
 | `dsu` | Kruskal incl. sort, n=1e6, m=4e6 | petgraph 26.6 ns/edge | lazy weight buckets + Rem, 13.1 | 2.0× | 5 → 4 B/element |
+| `apsp` (x86) | Floyd–Warshall all-pairs shortest paths, dense n=2048, i32 | petgraph `floyd_warshall` 4,869 ms | blocked (Venkataraman et al.) + AVX2 saturating min-plus kernel, 395 ms | 12.3× (12–18× across n=256–2048; 4× vs a plain contiguous loop) | n² i32 vs petgraph's HashMap (7.5× less at n=256) |
+| `viterbi` (x86) | Viterbi decoding, N=256 states, T=1e4 | `bio::stats::hmm::viterbi` 1,024 ms | rolling score rows + narrowest predecessor width, 245 ms | 4.2× (2–4× for N ≥ 4) | 15.6× less; checkpointed variant 435× less at N=256, T=1e6 for ~1.4× time |
+| `shuffle` (x86) | Fisher–Yates, u32, n=1e4, SmallRng | rand `SliceRandom::shuffle` 1.83 ns/el | Brackett-Rozinsky–Lemire batched bounded integers, 0.61 | 3.0× (1.3–3.8× across 48 cases, StdRng included) | 0 heap bytes, exact uniformity proved exhaustively for n ≤ 8 |
 
 Notable findings:
 
