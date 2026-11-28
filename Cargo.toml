@@ -126,3 +126,7 @@ path = "examples/ks_memory_sim.rs"
 [[example]]
 name = "ks_compare"
 path = "examples/ks_compare.rs"
+
+[[example]]
+name = "ks_replicate"
+path = "examples/ks_replicate.rs"
