@@ -32,6 +32,7 @@ dependencies = [
  "rapidfuzz",
  "rdst",
  "sieve-cache",
+ "strongly-connected-components",
  "strsim",
  "svb",
  "triple_accel",
@@ -1404,6 +1405,12 @@ dependencies = [
  "num-traits",
  "rand 0.8.8",
 ]
+
+[[package]]
+name = "strongly-connected-components"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b3e37ded58fe17742af8c31ac460efb7c9fd266e3fbe12412510319d0e02ad60"
 
 [[package]]
 name = "strsim"
