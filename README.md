@@ -11,7 +11,7 @@ Machines: Apple M4 (aarch64 NEON) unless noted; Intel Core Ultra 9 275HX (x86_64
 machine on 2026-11-27: one bench process at a time, each case run 3 times, median reported, 1-min
 load average recorded before every run (1.5–2.4) and runs disturbed by other jobs discarded; every
 run lies within 8 % of its median, most within 2 % (min/max and loads: [`docs/results/rebench.md`](docs/results/rebench.md)).
-The `sssp` row (x86) was not re-measured. The `apsp`, `viterbi` and `shuffle` rows (marked x86) were
+The `sssp` row (x86) was not re-measured. The `apsp`, `viterbi`, `shuffle` and `scc` rows (marked x86) were
 measured on the Intel machine, pinned to one P-core, 3 runs, median. Ratios are against a baseline
 measured in the same run.
 
@@ -44,6 +44,7 @@ measured in the same run.
 | `apsp` (x86) | Floyd–Warshall all-pairs shortest paths, dense n=2048, i32 | petgraph `floyd_warshall` 4,869 ms | blocked (Venkataraman et al.) + AVX2 saturating min-plus kernel, 395 ms | 12.3× (12–18× across n=256–2048; 4× vs a plain contiguous loop) | n² i32 vs petgraph's HashMap (7.5× less at n=256) |
 | `viterbi` (x86) | Viterbi decoding, N=256 states, T=1e4 | `bio::stats::hmm::viterbi` 1,024 ms | rolling score rows + narrowest predecessor width, 245 ms | 4.2× (2–4× for N ≥ 4) | 15.6× less; checkpointed variant 435× less at N=256, T=1e6 for ~1.4× time |
 | `shuffle` (x86) | Fisher–Yates, u32, n=1e4, SmallRng | rand `SliceRandom::shuffle` 1.83 ns/el | Brackett-Rozinsky–Lemire batched bounded integers, 0.61 | 3.0× (1.3–3.8× across 48 cases, StdRng included) | 0 heap bytes, exact uniformity proved exhaustively for n ≤ 8 |
+| `scc` (x86) | strongly connected components, R-MAT 2²⁰ | petgraph `tarjan_scc` 121 ns/edge (on a big-stack thread; recursive, overflows the 2 MiB main stack at ~16k-deep DFS) | iterative Pearce on CSR, same ordered output, 5.7 | 21× (1.2–21× over 10 graphs; 1.4–61× vs `kosaraju_scc`) | CSR graph 3.5–4× smaller than petgraph `DiGraph`; no native stack growth |
 
 Notable findings:
 
