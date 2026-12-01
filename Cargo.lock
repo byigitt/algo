@@ -20,6 +20,7 @@ dependencies = [
  "criterion 0.7.0",
  "fenwick",
  "glidesort",
+ "graphity-core",
  "hyperloglockless",
  "hyperloglogplus",
  "itertools 0.14.0",
@@ -615,6 +616,12 @@ name = "glidesort"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2e102e6eb644d3e0b186fc161e4460417880a0a0b87d235f2e5b8fb30f2e9e0"
+
+[[package]]
+name = "graphity-core"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90645dca1c187cf5c2dea5e34dd4d6d131ac2e32892d7139cd79af1fe94d81a6"
 
 [[package]]
 name = "half"

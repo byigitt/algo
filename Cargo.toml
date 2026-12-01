@@ -10,6 +10,7 @@ license = "MIT"
 criterion = "0.7"
 petgraph = { version = "0.8.3", default-features = false }
 strongly-connected-components = "1.0.0"
+graphity-core = "=3.0.0"
 rand = "0.9"
 radsort = "0.1.1"
 rdst = { version = "0.20.14", default-features = false }
@@ -152,4 +153,8 @@ path = "examples/ks_combined.rs"
 
 [[bench]]
 name = "scc"
+harness = false
+
+[[bench]]
+name = "dominators"
 harness = false

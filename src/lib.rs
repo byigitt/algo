@@ -25,3 +25,4 @@ pub mod viterbi;
 pub mod shuffle;
 pub mod apsp;
 pub mod scc;
+pub mod dominators;
