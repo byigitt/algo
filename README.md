@@ -11,7 +11,7 @@ Machines: Apple M4 (aarch64 NEON) unless noted; Intel Core Ultra 9 275HX (x86_64
 machine on 2026-11-27: one bench process at a time, each case run 3 times, median reported, 1-min
 load average recorded before every run (1.5–2.4) and runs disturbed by other jobs discarded; every
 run lies within 8 % of its median, most within 2 % (min/max and loads: [`docs/results/rebench.md`](docs/results/rebench.md)).
-The `sssp` row (x86) was not re-measured. The `apsp`, `viterbi`, `shuffle` and `scc` rows (marked x86) were
+The `sssp` row (x86) was not re-measured. The `apsp`, `viterbi`, `shuffle`, `scc` and `dominators` rows (marked x86) were
 measured on the Intel machine, pinned to one P-core, 3 runs, median. Ratios are against a baseline
 measured in the same run.
 
@@ -45,6 +45,7 @@ measured in the same run.
 | `viterbi` (x86) | Viterbi decoding, N=256 states, T=1e4 | `bio::stats::hmm::viterbi` 1,024 ms | rolling score rows + narrowest predecessor width, 245 ms | 4.2× (2–4× for N ≥ 4) | 15.6× less; checkpointed variant 435× less at N=256, T=1e6 for ~1.4× time |
 | `shuffle` (x86) | Fisher–Yates, u32, n=1e4, SmallRng | rand `SliceRandom::shuffle` 1.83 ns/el | Brackett-Rozinsky–Lemire batched bounded integers, 0.61 | 3.0× (1.3–3.8× across 48 cases, StdRng included) | 0 heap bytes, exact uniformity proved exhaustively for n ≤ 8 |
 | `scc` (x86) | strongly connected components, R-MAT 2²⁰ | petgraph `tarjan_scc` 121 ns/edge (on a big-stack thread; recursive, overflows the 2 MiB main stack at ~16k-deep DFS) | iterative Pearce on CSR, same ordered output, 5.7 | 21× (1.2–21× over 10 graphs; 1.4–61× vs `kosaraju_scc`) | CSR graph 3.5–4× smaller than petgraph `DiGraph`; no native stack growth |
+| `dominators` (x86) | dominator tree, structured CFG with 1M blocks | petgraph `simple_fast` (Cooper–Harvey–Kennedy) 381 ns/edge, 203 MB | SEMI-NCA on CSR, iterative, same idoms, 15.5 | 24.6× (faster on 33 of 34 graphs; balanced Lengauer–Tarjan 3.9× on 10M×8 random; petgraph wins only when few reachable nodes are scattered over a huge ID range) | 8.3× less scratch + output |
 
 Notable findings:
 
